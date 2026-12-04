@@ -1,7 +1,8 @@
 # Project Vanguard — rules for agents
 
 A personal, offline, single-player lane-battle game (genre: wave-based lane battlers). The owner plays; Claude builds.
-Design: `docs/specs/2026-12-04-vanguard-preproduction-design.md`. Current plan: `docs/superpowers/plans/`.
+**Start here: `docs/HANDOFF-2026-12-04.md`** (status, open items, how to run, playtest log). Background design, plans and
+notes are in `docs/archive/`.
 
 ## Architecture boundary (do not cross)
 
@@ -72,10 +73,14 @@ Design: `docs/specs/2026-12-04-vanguard-preproduction-design.md`. Current plan: 
   `tsx packages/tools/src/autotune.ts` nudges unit costs (keeps the average price constant). `scripts/sweep.ts` and
   `scripts/trace-match.ts` are dev probes for rules and single matches.
 - **Gold must be the binding constraint, not supply.** If both sides sit at the supply cap with spare gold, the loser of a
-  fight rebuys everything next wave and the lane stalemates. Hence: small permanent income boosts (~0.025 tenths per gold),
-  and supply cap 100.
+  fight rebuys everything next wave and the lane stalemates. Hence: small permanent income boosts (~0.025 tenths per gold).
+  (Battlefield retune, in progress: income 15 g/s, supply cap 150, HP ×2 — see the handoff.)
 - **Base towers** stop early rushes; their damage **fades between minutes 4.5 and 9.5** so late game turns decisive.
 - **Damage variance (±15%, seeded)** keeps outcomes from being all-or-nothing, which also makes win rates tunable.
+- **Siege priority:** a unit in range of the enemy wall hits the wall even with enemies around; without it, defenders respawning
+  at their gate stall every match to the time limit.
+- **Lines, not a ball:** `lateralSteerPct` caps sideways chasing and `targetDepthWeight` makes units prefer the enemy in front
+  of them; without both, every unit converges on one spot. Check with `scripts/z-probe.ts`.
 - Counter-picking swings are what end matches: an AI that blends its army evenly causes mirror stalemates.
 - Sim *mechanics* tests use `packages/sim/test/fixture.ts` (the plan's original numbers, towers off, no variance) so tuning the
   shipped JSON never changes what a mechanics test means. AI, golden and balance tests use the shipped content.
