@@ -1,0 +1,60 @@
+# Project Vanguard — rules for agents
+
+A personal, offline, single-player lane-battle game (genre: wave-based lane battlers). The owner plays; Claude builds.
+Design: `docs/specs/2026-12-04-vanguard-preproduction-design.md`. Current plan: `docs/superpowers/plans/`.
+
+## Architecture boundary (do not cross)
+
+```
+@vanguard/content  →  @vanguard/sim  ←  @vanguard/game (three.js, React HUD, Electron)
+   (JSON + zod)        (pure domain)  ←  @vanguard/tools (balance CLI, validators)
+```
+
+- `packages/sim` is the **domain layer**: `step(state, content, commands) → events` at a fixed 30 Hz. It imports nothing from
+  three.js, React, zod, Node built-ins, `@vanguard/game` or `@vanguard/content` (ESLint enforces this; `test/purity.test.ts` proves it).
+  Its tsconfig has `lib: ["ES2023"]`, `types: []`, so DOM globals do not even typecheck.
+- `packages/content` owns all game data (JSON) and its zod schemas. It may import types and hashing from the sim.
+- `packages/game` only **reads** sim state and **sends** `Command`s. Never mutate `BattleState` from the view.
+- `packages/tools` runs headless matches (balance tournaments, validators).
+- Workspace packages export TypeScript source directly (`exports: ./src/index.ts`); there is no per-package build.
+
+## Global constraints
+
+- $0 tooling only: no paid services, APIs or assets.
+- Targets: macOS Apple Silicon (M3 16 GB is the performance floor) and Windows x64.
+- Determinism bans in `packages/sim/src`: `Math.random`, `Date`, `performance`, `Math.sin/cos/tan/atan2/pow/exp/log`, timers.
+  Only `+ - * / Math.sqrt Math.floor Math.ceil Math.abs Math.min Math.max Math.round` on numbers. Randomness comes from the
+  seeded RNG in `rng.ts`.
+- HP, gold, damage, supply and cost are **integers**. Positions may be floats.
+- Fixed tick: **30 Hz**. All durations in sim and content are in **ticks**.
+- All game data lives in JSON validated by zod. Change rules in JSON, not code, whenever a field exists.
+- Every rules change gets a test.
+- Original names only — nothing named, drawn or sounding like any existing game. Art is CC0 (KayKit / Kenney / Quaternius).
+- `three` and `@three.ez/instanced-mesh` are pinned to **exact versions** (no `^`).
+- Single lane, one faction ("Iron Empire") until the plan says otherwise.
+- LF line endings (`.gitattributes`); binary assets go through Git LFS.
+- Commits end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
+
+## Definition of done
+
+`npm run verify` is green (lint + typecheck + tests + content validation + balance smoke). Rendering/UI work also needs
+`npm run e2e` green (needs a real GPU; not part of `verify`).
+
+## Golden replays
+
+`packages/sim/test/golden/*.json` pin the exact outcome of recorded matches. Regenerate them (`npm run golden:update -w @vanguard/sim`)
+**only** when a rules or balance change is intended, and say why in the commit message.
+
+## Game-dev ↔ SWE glossary
+
+| Game dev | Software engineering |
+|---|---|
+| tick / fixed step | one reducer call: `step(state, commands)` |
+| sim | pure domain layer / state machine |
+| content / data | config schema + validated config files |
+| replay | event log: `{seed, contentHash, commands[]}` re-applied to the reducer |
+| golden replay | snapshot test of an event log's final state hash |
+| balance tournament | property-style load test: thousands of bot-vs-bot matches |
+| renderer / view | read-only projection of state, interpolated between ticks |
+| HUD | UI layer subscribed to a 10 Hz state snapshot |
+| instancing | batching N draws of one mesh into one GPU call |
