@@ -39,3 +39,76 @@ test.describe('render', () => {
     await ctx.close();
   });
 });
+
+test.describe('ui', () => {
+  const tick = (page: Page) => v(page, 'state().tick') as Promise<number>;
+
+  test('menu → skirmish → hotkey queues a levy and spends its cost', async ({ page }) => {
+    await page.goto('/?debug');
+    await expect(page.getByText('VANGUARD')).toBeVisible();
+    await page.waitForTimeout(1500);
+    await page.screenshot({ path: 'test-results/menu.png' });
+    await page.getByRole('button', { name: /^Normal/ }).click();
+    await page.waitForFunction(() => !!(window as any).__vanguard.state());
+    const g0 = (await v(page, 'state().players[0].gold')) as number;
+    const cost = (await v(page, 'game.content.units.levy.cost')) as number;
+    await page.keyboard.press('Digit1');
+    await expect.poll(() => v(page, 'state().players[0].gold')).toBe(g0 - cost);
+    await expect(page.getByTestId('card-levy')).toContainText('1');
+    await page.keyboard.press('Shift+Digit1');
+    await expect.poll(() => v(page, 'state().players[0].gold')).toBe(g0);
+    for (let i = 0; i < 4; i++) await page.keyboard.press('Digit1');
+    await page.keyboard.press('Digit2');
+    await page.evaluate(() => (window as any).__vanguard.setSpeed(3));
+    await page.waitForFunction(() => (window as any).__vanguard.state().units.length >= 8, null, { timeout: 20000 });
+    await page.waitForTimeout(3000);
+    await page.screenshot({ path: 'test-results/hud.png' });
+  });
+
+  test('space pauses the wave timer', async ({ page }) => {
+    await page.goto('/?debug&autostart=normal');
+    await page.waitForFunction(() => ((window as any).__vanguard?.state?.()?.tick ?? 0) > 5);
+    await page.keyboard.press('Space');
+    const t0 = await tick(page);
+    await page.waitForTimeout(1000);
+    expect(await tick(page)).toBe(t0);
+    await expect(page.getByText('PAUSED')).toBeVisible();
+    await page.keyboard.press('Space');
+    await expect.poll(() => tick(page)).toBeGreaterThan(t0);
+  });
+
+  test('escape opens the pause menu; surrender shows defeat', async ({ page }) => {
+    await page.goto('/?debug&autostart=normal');
+    await page.waitForFunction(() => !!(window as any).__vanguard?.state?.());
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('button', { name: 'Resume' })).toBeVisible();
+    await page.getByRole('button', { name: 'Surrender' }).click();
+    await expect(page.getByText('Defeat')).toBeVisible();
+  });
+
+  test('defeat screen and rematch', async ({ page }) => {
+    await page.goto('/?debug&autostart=normal');
+    await page.waitForFunction(() => !!(window as any).__vanguard?.state?.());
+    await page.evaluate(() => (window as any).__vanguard.forceBaseHp(0, 0));
+    await expect(page.getByText('Defeat')).toBeVisible();
+    await page.screenshot({ path: 'test-results/defeat.png' });
+    await page.getByRole('button', { name: 'Rematch' }).click();
+    await expect(page.getByTestId('gold')).toBeVisible();
+    expect(await tick(page)).toBeLessThan(60);
+  });
+
+  test('10 rematches do not leak GPU memory', async ({ page }) => { // Review Focus #5
+    await page.goto('/?debug&autostart=normal');
+    await page.waitForFunction(() => !!(window as any).__vanguard?.state?.());
+    await page.waitForTimeout(300);
+    const first = ((await v(page, 'memory()')) as { geometries: number }).geometries;
+    for (let i = 0; i < 10; i++) {
+      await page.evaluate(() => (window as any).__vanguard.forceBaseHp(1, 0));
+      await expect(page.getByText('Victory')).toBeVisible();
+      await page.getByRole('button', { name: 'Rematch' }).click();
+      await expect(page.getByText('Victory')).toHaveCount(0);
+    }
+    await page.waitForTimeout(300);
+    expect(((await v(page, 'memory()')) as { geometries: number }).geometries).toBeLessThanOrEqual(first + 2);
+  });
+});

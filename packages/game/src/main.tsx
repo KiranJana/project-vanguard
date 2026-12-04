@@ -3,12 +3,17 @@ import type { Command, Difficulty, Side } from '@vanguard/sim';
 import { Game } from './game';
 import { installDebugHook } from './debug';
 import type { Speed } from './loop';
+import { createActions, useGame } from './ui/store';
+import { mountUi } from './ui/App';
 
+const content = loadContent();
 const canvas = document.getElementById('game') as HTMLCanvasElement;
-const game = new Game(canvas, loadContent());
+const game = new Game(canvas, content);
+const actions = createActions(game);
+mountUi(document.getElementById('ui')!, content, actions);
 
 installDebugHook(game.gfx.renderer, {
-  state: () => game.state,
+  state: () => (game.demo ? null : game.state),
   dispatch: (cmd: Command) => game.dispatch(cmd),
   setSpeed: (n: Speed) => game.setSpeed(n),
   forceBaseHp: (side: Side, hp: number) => game.battle?.debugSetBaseHp(side, hp),
@@ -16,12 +21,14 @@ installDebugHook(game.gfx.renderer, {
   pixelRatio: () => game.pixelRatio,
   cameraAspect: () => game.gfx.camera.aspect,
   drawnUnits: () => game.view?.drawnUnits ?? 0,
+  screen: () => useGame.getState().screen,
   game,
 });
 
 const params = new URLSearchParams(window.location.search);
 const auto = params.get('autostart') as Difficulty | null;
 if (auto === 'easy' || auto === 'normal' || auto === 'hard') {
-  const seed = params.has('seed') ? Number(params.get('seed')) : undefined;
-  game.start(auto, seed);
+  actions.start(auto, params.has('seed') ? Number(params.get('seed')) : undefined);
+} else if (!params.has('nodemo')) {
+  game.startDemo();
 }

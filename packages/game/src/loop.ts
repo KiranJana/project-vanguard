@@ -33,10 +33,13 @@ export class Battle {
   private acc = 0;
   private pending: Command[] = [];
   private readonly aiRng: () => number;
+  private readonly playerRng: () => number;
 
-  constructor(readonly content: Content, readonly seed: number, private readonly ai: Controller) {
+  /** `playerAi` (optional) plays side 0 too: used by the menu's attract-mode battle. */
+  constructor(readonly content: Content, readonly seed: number, private readonly ai: Controller, private readonly playerAi?: Controller) {
     this.state = createBattle(content, seed);
     this.aiRng = makeRng(aiSeed(seed, 1));
+    this.playerRng = makeRng(aiSeed(seed, 0));
   }
 
   /** Queues a command for the next tick (player commands are side 0; the debug hook may send either side). */
@@ -55,6 +58,7 @@ export class Battle {
       this.pending = [];
       if (this.state.tick % DECIDE_EVERY_TICKS === 0) {
         for (const c of this.ai.decide(makeView(this.state, this.content, 1), this.content, this.aiRng)) if (c.side === 1) cmds.push(c);
+        if (this.playerAi) for (const c of this.playerAi.decide(makeView(this.state, this.content, 0), this.content, this.playerRng)) if (c.side === 0) cmds.push(c);
       }
       events.push(...step(this.state, this.content, cmds));
     }

@@ -20,6 +20,8 @@ export class Game {
   battle: Battle | null = null;
   view: BattleView | null = null;
   difficulty: Difficulty = 'normal';
+  /** True while the menu's attract-mode battle (AI vs AI) runs behind the menu. */
+  demo = false;
   listener: GameListener = {};
   private last = 0;
   private time = 0;
@@ -32,7 +34,7 @@ export class Game {
     const opts = { signal: this.ac.signal };
     window.addEventListener('resize', () => this.resize(), opts);
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden && this.battle && !this.battle.paused && this.battle.state.winner === null) {
+      if (document.hidden && this.battle && !this.demo && !this.battle.paused && this.battle.state.winner === null) {
         this.battle.paused = true;
         this.listener.autoPaused?.();
       }
@@ -45,8 +47,19 @@ export class Game {
     this.difficulty = difficulty;
     this.battle = new Battle(this.content, seed, AI_PRESETS[difficulty]);
     this.view = new BattleView(this.gfx.scene, this.content);
+    this.demo = false;
     this.rig.reset();
     return this.battle;
+  }
+
+  /** AI vs AI battle at 2x behind the main menu; restarts itself when it ends. */
+  startDemo(): void {
+    this.stop();
+    this.battle = new Battle(this.content, (Math.random() * 0x7fffffff) | 0, AI_PRESETS.normal, AI_PRESETS.hard);
+    this.battle.speed = 2;
+    this.view = new BattleView(this.gfx.scene, this.content);
+    this.demo = true;
+    this.rig.reset();
   }
 
   stop(): void {
@@ -54,6 +67,7 @@ export class Game {
     this.battle?.dispose();
     this.view = null;
     this.battle = null;
+    this.demo = false;
   }
 
   dispatch(cmd: Command): void { this.battle?.dispatch(cmd); }
@@ -79,7 +93,11 @@ export class Game {
       const events = this.battle.update(dtMs);
       if (events.length) this.view.onEvents(events, this.battle.state);
       this.view.render(this.battle.state, this.battle.alpha, this.battle.paused ? 0 : dtMs / 1000, this.time);
-      this.listener.frame?.(this.battle, events);
+      if (this.demo) {
+        this.rig.targetX = Math.sin(this.time * 0.05) * 12;
+        this.rig.apply();
+        if (this.battle.state.winner !== null) this.startDemo();
+      } else this.listener.frame?.(this.battle, events);
     }
     this.gfx.renderer.render(this.gfx.scene, this.gfx.camera);
     requestAnimationFrame(this.frame);
