@@ -20,7 +20,7 @@ export function createScene(canvas: HTMLCanvasElement): SceneHandle {
   renderer.setClearColor('#1b1d23');
 
   const scene = new THREE.Scene();
-  scene.fog = new THREE.Fog("#1b1d23", 50, 110);
+  scene.fog = new THREE.Fog('#1b1d23', 45, 95);
 
   const camera = new THREE.PerspectiveCamera(45, (canvas.clientWidth || 16) / (canvas.clientHeight || 9), 0.1, 200);
   camera.position.set(0, 22, 30);
@@ -45,6 +45,15 @@ export function createScene(canvas: HTMLCanvasElement): SceneHandle {
   ground.receiveShadow = true;
   ground.name = 'ground';
   scene.add(ground);
+
+  const field = new THREE.Mesh(
+    own(new THREE.PlaneGeometry(220, 120)),
+    own(new THREE.MeshStandardMaterial({ color: '#2f4424', roughness: 1 })),
+  );
+  field.rotation.x = -Math.PI / 2;
+  field.position.y = -0.41;
+  field.receiveShadow = true;
+  scene.add(field);
 
   const baseGeo = own(new THREE.BoxGeometry(2, 2.4, 3));
   const baseColors = ['#3d6fd6', '#c8423b'];

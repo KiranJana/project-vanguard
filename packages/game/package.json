@@ -4,7 +4,9 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "three": "0.187.0"
+    "three": "0.187.0",
+    "@vanguard/sim": "*",
+    "@vanguard/content": "*"
   },
   "devDependencies": {
     "@types/three": "0.187.0",
