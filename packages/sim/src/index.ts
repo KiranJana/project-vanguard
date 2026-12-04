@@ -10,3 +10,5 @@ export { makeView, type PlayerView } from './view';
 export { aiSeed, DECIDE_EVERY_TICKS, type Controller } from './ai/controller';
 export type { Replay } from './replay';
 export { hashState, replayMatch, runMatch, type MatchResult } from './match';
+export { favorBot, randomBot, spamBot } from './ai/bots';
+export { AI_PRESETS, counterBot, counterScore, EASY, HARD, NORMAL, type CounterProfile, type Difficulty } from './ai/counter';

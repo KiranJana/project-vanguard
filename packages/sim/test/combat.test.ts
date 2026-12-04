@@ -79,16 +79,16 @@ test('battlemage AoE hits every levy within 40', () => {
 test('cleric heals the most-wounded ally in range, capped at max hp', () => {
   const s = fresh();
   spawnUnit(s, c, 0, 'cleric', 500, 0);
-  const lv = spawnUnit(s, c, 0, 'levy', 520, 0); lv.hp = 40;          // 50%
+  const lv = spawnUnit(s, c, 0, 'levy', 520, 0); lv.hp = 40;          // 40/65 ≈ 62%
   const sb = spawnUnit(s, c, 0, 'shieldbearer', 530, 0); sb.hp = 100; // 38%
   expect(step(s, c, [])).toContainEqual({ type: 'heal', targetId: sb.id, amount: 18 });
   expect(sb.hp).toBe(118);
 
   const s2 = fresh();
   spawnUnit(s2, c, 0, 'cleric', 500, 0);
-  const lv2 = spawnUnit(s2, c, 0, 'levy', 520, 0); lv2.hp = 75;
+  const lv2 = spawnUnit(s2, c, 0, 'levy', 520, 0); lv2.hp = lv2.maxHp - 5;
   expect(step(s2, c, [])).toContainEqual({ type: 'heal', targetId: lv2.id, amount: 5 });
-  expect(lv2.hp).toBe(80);
+  expect(lv2.hp).toBe(lv2.maxHp);
   expect(lv.hp).toBe(40);
 });
 
@@ -96,7 +96,7 @@ test('unopposed levy walks to the enemy base and damages it', () => {
   const s = fresh();
   const lv = spawnUnit(s, c, 0, 'levy', 800, 0);
   const ev = run(s, 400);
-  expect(ev).toContainEqual({ type: 'baseHit', side: 1, amount: 4 });
+  expect(ev).toContainEqual({ type: 'baseHit', side: 1, amount: c.units.levy!.dmgVsArmored });
   expect(lv.x).toBeGreaterThanOrEqual(960 - 12);
   expect(lv.x).toBeLessThanOrEqual(960);
   expect(s.players[1].baseHp).toBeLessThan(3000);
@@ -112,7 +112,7 @@ test('movement speed is speed/30 per tick and prevX tracks the previous tick', (
 
 test('base at 0 hp ends the game; further steps are no-ops', () => {
   const s = fresh();
-  s.players[1].baseHp = 4;
+  s.players[1].baseHp = c.units.levy!.dmgVsArmored;
   spawnUnit(s, c, 0, 'levy', 955, 0);
   const ev = step(s, c, []);
   expect(ev).toContainEqual({ type: 'gameOver', winner: 0 });
