@@ -24,7 +24,14 @@ export function Menu({ actions }: { actions: Actions }) {
           ))}
         </div>
         {isElectron && <button className="btn ghost" onClick={() => window.close()}>Quit</button>}
-        <p className="hint">Keys 1–0 recruit · Shift+key refunds · Space pause · +/− speed · Esc menu</p>
+        <dl className="keys">
+          <div><dt>1–0</dt><dd>Recruit (Shift refunds)</dd></div>
+          <div><dt>Q W E</dt><dd>Advance · Hold · Fall back</dd></div>
+          <div><dt>A D / drag</dt><dd>Pan the battlefield</dd></div>
+          <div><dt>Wheel</dt><dd>Zoom to the cursor</dd></div>
+          <div><dt>F · Home</dt><dd>Follow the front · Full view</dd></div>
+          <div><dt>Space · Esc</dt><dd>Pause · Menu</dd></div>
+        </dl>
       </div>
     </div>
   );

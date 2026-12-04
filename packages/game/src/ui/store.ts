@@ -1,12 +1,19 @@
 import { create } from 'zustand';
-import type { BattleState, Content, Difficulty, RejectReason, Side, SimEvent } from '@vanguard/sim';
-import type { Game } from '../game';
+import type { BattleState, Content, Difficulty, RejectReason, Side, SimEvent, Stance } from '@vanguard/sim';
+import { frontLine, type Game } from '../game';
+import { SIM_TO_WORLD, worldX } from '../render/coords';
 import type { Battle, Speed } from '../loop';
 
 export interface HudSnapshot {
   gold: number; income: number; supplyUsed: number; supplyCap: number; waveSeconds: number;
   baseHp: [number, number]; baseMax: number; queue: Record<string, number>; speed: Speed; paused: boolean;
   army: [number, number]; secondsLeft: number;
+  stance: Stance; enemyStance: Stance;
+  /** Front line and every unit as a 0..1 fraction of the lane (for the minimap strip). */
+  front: number; dots: { x: number; side: Side }[];
+  queuedCount: number;
+  /** Camera view as [left, right] lane fractions (minimap viewport box). */
+  view: [number, number];
 }
 export type EndReason = 'gate' | 'time' | 'surrender';
 export interface MatchResult { winner: Side | 'draw'; minutes: number; fielded: number; kills: number; reason: EndReason }
@@ -14,7 +21,7 @@ export type Screen = 'menu' | 'battle' | 'over';
 
 interface GameStore {
   screen: Screen; difficulty: Difficulty; hud: HudSnapshot | null; result: MatchResult | null;
-  pauseMenu: boolean; toast: { text: string; id: number } | null; shake: { unitId: string; id: number } | null;
+  pauseMenu: boolean; toast: { text: string; id: number; tone?: 'bad' | 'order' } | null; shake: { unitId: string; id: number } | null;
 }
 
 export const useGame = create<GameStore>(() => ({
@@ -22,12 +29,13 @@ export const useGame = create<GameStore>(() => ({
 }));
 
 const HUD_INTERVAL_MS = 100; // 10 Hz
+const STANCE_TEXT: Record<Stance, string> = { advance: 'Advance! Charge their lines', hold: 'Hold the line!', fallback: 'Fall back to the gate!' };
 const REJECT_TEXT: Record<RejectReason, string> = {
   gold: 'Not enough gold', supply: 'Supply cap reached', 'not-queued': 'None queued',
   'unknown-unit': 'Unknown unit', 'game-over': 'The battle is over',
 };
 
-export function snapshot(state: BattleState, content: Content, battle: Battle): HudSnapshot {
+export function snapshot(state: BattleState, content: Content, battle: Battle, view: [number, number] = [0, 1]): HudSnapshot {
   const p = state.players[0];
   const queue: Record<string, number> = {};
   for (const id of p.queue) queue[id] = (queue[id] ?? 0) + 1;
@@ -42,6 +50,11 @@ export function snapshot(state: BattleState, content: Content, battle: Battle): 
     baseHp: [state.players[0].baseHp, state.players[1].baseHp], baseMax: r.baseHp,
     queue, speed: battle.speed, paused: battle.paused, army,
     secondsLeft: Math.max(0, Math.ceil((r.timeLimitTicks - state.tick) / 30)),
+    stance: p.stance, enemyStance: state.players[1].stance,
+    front: frontLine(state, r.laneLength) / r.laneLength,
+    dots: state.units.map((u) => ({ x: u.x / r.laneLength, side: u.side })),
+    queuedCount: p.queue.length,
+    view,
   };
 }
 
@@ -49,7 +62,11 @@ export function snapshot(state: BattleState, content: Content, battle: Battle): 
 export function createActions(game: Game, opts: { demo: boolean } = { demo: true }) {
   let lastPush = 0, fielded = 0, kills = 0, toastId = 0, pausedBeforeMenu = false;
   const set = useGame.setState;
-  const push = (b: Battle) => set({ hud: snapshot(b.state, game.content, b) });
+  const cameraView = (): [number, number] => {
+    const span = game.content.rules.laneLength * SIM_TO_WORLD, hw = game.rig.halfWidth(game.rig.zoom);
+    return [(game.rig.targetX - hw) / span + 0.5, (game.rig.targetX + hw) / span + 0.5];
+  };
+  const push = (b: Battle) => set({ hud: snapshot(b.state, game.content, b, cameraView()) });
 
   const finish = (winner: Side | 'draw', surrendered: boolean) => {
     const b = game.battle;
@@ -62,7 +79,7 @@ export function createActions(game: Game, opts: { demo: boolean } = { demo: true
     const b = game.battle;
     if (!b || useGame.getState().screen !== 'battle') return;
     const rejected = b.dispatch({ type, side: 0, unitId });
-    if (rejected?.type === 'rejected') set({ toast: { text: REJECT_TEXT[rejected.reason], id: ++toastId }, shake: { unitId, id: toastId } });
+    if (rejected?.type === 'rejected') set({ toast: { text: REJECT_TEXT[rejected.reason], id: ++toastId, tone: 'bad' }, shake: { unitId, id: toastId } });
     push(b);
   };
 
@@ -114,6 +131,18 @@ export function createActions(game: Game, opts: { demo: boolean } = { demo: true
       push(b);
     },
     surrender() { finish(1, true); },
+    stance(stance: Stance) {
+      const b = game.battle;
+      if (!b || useGame.getState().screen !== 'battle' || b.state.players[0].stance === stance) return;
+      if (b.dispatch({ type: 'stance', side: 0, stance }) === null) set({ toast: { text: STANCE_TEXT[stance], id: ++toastId, tone: 'order' } });
+      push(b);
+    },
+    /** Minimap click: centre the camera on a lane fraction. */
+    jumpCamera(frac: number) {
+      const L = game.content.rules.laneLength;
+      game.rig.jumpTo(worldX(frac * L, L));
+      if (game.battle) push(game.battle);
+    },
   };
   return actions;
 }

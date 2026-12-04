@@ -150,4 +150,54 @@ test.describe('ui', () => {
     await page.evaluate(() => { const g = (window as any).__vanguard.game; g.battle.state.tick = g.content.rules.timeLimitTicks - 3; });
     await expect(page.getByText(/Time ran out/)).toBeVisible();
   });
+
+  test('Q/W/E set the army stance; buttons light up and dispatch too', async ({ page }) => {
+    await page.goto('/?debug&autostart=normal');
+    await page.waitForFunction(() => !!(window as any).__vanguard?.state?.());
+    await page.keyboard.press('KeyW');
+    await expect.poll(() => v(page, 'state().players[0].stance')).toBe('hold');
+    await expect(page.getByTestId('stance-hold')).toHaveAttribute('aria-pressed', 'true');
+    await page.getByTestId('stance-fallback').click();
+    await expect.poll(() => v(page, 'state().players[0].stance')).toBe('fallback');
+    await page.keyboard.press('KeyQ');
+    await expect.poll(() => v(page, 'state().players[0].stance')).toBe('advance');
+  });
+
+  test('clicking the minimap moves the camera there', async ({ page }) => {
+    await page.goto('/?debug&autostart=normal');
+    await page.waitForFunction(() => !!(window as any).__vanguard?.state?.());
+    const box = (await page.getByTestId('minimap').boundingBox())!;
+    await page.mouse.click(box.x + box.width * 0.9, box.y + box.height / 2);
+    await expect.poll(async () => ((await v(page, 'camera()')) as { x: number }).x).toBeGreaterThan(10);
+    expect(((await v(page, 'camera()')) as { following: boolean }).following).toBe(false);
+  });
+});
+
+test('200 KayKit units in battle at 1080p hold ≥ 58 fps', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.goto('/?debug&autostart=normal&seed=5');
+  await page.waitForFunction(() => !!(window as any).__vanguard?.state?.());
+  await page.evaluate(() => {
+    const g = (window as any).__vanguard;
+    const st = g.game.battle.state;
+    for (const side of [0, 1]) {
+      st.players[side].gold = 1e6;
+      for (let i = 0; i < 110; i++) g.dispatch({ type: 'queue', side, unitId: i % 3 ? 'levy' : 'bowman' });
+    }
+    g.setSpeed(3);
+  });
+  await page.waitForFunction(() => (window as any).__vanguard.state().units.length >= 200, null, { timeout: 30_000 });
+  await page.evaluate(() => (window as any).__vanguard.setSpeed(1));
+  await page.keyboard.press('Home');
+  const fps = await page.evaluate(() => new Promise<number>((done) => {
+    let frames = 0; const t0 = performance.now();
+    const f = () => { frames++; if (performance.now() - t0 < 3000) requestAnimationFrame(f); else done((frames * 1000) / (performance.now() - t0)); };
+    requestAnimationFrame(f);
+  }));
+  const drawn = (await v(page, 'drawnUnits()')) as number;
+  console.log(`battle 1080p: ${fps.toFixed(1)} fps, ${drawn} units drawn`);
+  await page.screenshot({ path: 'test-results/battle-200.png' });
+  expect(drawn).toBeGreaterThanOrEqual(150);
+  expect(fps).toBeGreaterThanOrEqual(58);
 });

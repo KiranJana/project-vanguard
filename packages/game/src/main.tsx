@@ -6,15 +6,17 @@ import type { Speed } from './loop';
 import { createActions, useGame } from './ui/store';
 import { mountUi } from './ui/App';
 import { loadUnitAssets } from './render/kaykit';
+import { renderPortraits } from './render/portraits';
 
 const content = loadContent();
 const visuals = loadVisuals(content.faction.roster);
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const assets = await loadUnitAssets(visuals, import.meta.env.BASE_URL);
 const game = new Game(canvas, content, visuals, assets);
+const portraits = renderPortraits(game.gfx.renderer, assets);
 const params = new URLSearchParams(window.location.search);
 const actions = createActions(game, { demo: !params.has('nodemo') });
-mountUi(document.getElementById('ui')!, content, actions);
+mountUi(document.getElementById('ui')!, content, actions, portraits);
 document.getElementById('boot')?.remove();
 
 installDebugHook(game.gfx.renderer, {
