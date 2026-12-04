@@ -34,6 +34,7 @@ h2 { font-family: var(--title); margin: 8px 0 4px; font-size: 20px; letter-spaci
 .stat span { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; margin-top: 3px; }
 .stat.gold b { color: var(--gold); font-size: 26px; }
 .stat.wave.soon b { color: #ff8a5c; animation: pulse .5s infinite alternate; }
+.stat.clock.late b { color: #ff6a5c; }
 .stat.army i { font-style: normal; } .c0 { color: var(--blue); } .c1 { color: var(--red); }
 .speed { display: flex; gap: 4px; align-items: center; }
 .speed-val { font-weight: 800; width: 26px; text-align: center; }

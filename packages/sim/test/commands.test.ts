@@ -27,10 +27,15 @@ test('unknown unit is rejected', () => {
   const s = createBattle(c, 1);
   expect(step(s, c, [{ type: 'queue', side: 1, unitId: 'dragon' }])).toEqual([{ type: 'rejected', side: 1, reason: 'unknown-unit' }]);
 });
-test('dequeue refunds gold and supply but keeps income', () => {
+test('dequeue is a full undo: gold, supply and the income boost', () => {
   const s = createBattle(c, 1);
   step(s, c, [{ type: 'queue', side: 0, unitId: 'levy' }, { type: 'dequeue', side: 0, unitId: 'levy' }]);
-  expect(s.players[0]).toMatchObject({ gold: 150, supplyUsed: 0, incomeTenths: 103, queue: [] });
+  expect(s.players[0]).toMatchObject({ gold: 150, supplyUsed: 0, incomeTenths: 100, queue: [] });
+});
+test('mashing queue+refund does not grow income', () => {
+  const s = createBattle(c, 1);
+  for (let i = 0; i < 50; i++) step(s, c, [{ type: 'queue', side: 0, unitId: 'levy' }, { type: 'dequeue', side: 0, unitId: 'levy' }]);
+  expect(s.players[0].incomeTenths).toBe(100);
 });
 test('dequeue of a unit not in the queue is rejected', () => {
   const s = createBattle(c, 1);

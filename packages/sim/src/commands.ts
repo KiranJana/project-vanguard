@@ -23,5 +23,6 @@ export function applyCommand(state: BattleState, content: Content, cmd: Command)
   p.queue.splice(idx, 1);
   p.gold += def.cost;
   p.supplyUsed -= def.supply;
-  return null; // income boost is kept: buying is a commitment to the economy
+  p.incomeTenths -= def.incomeBoostTenths; // a refund is a full undo, otherwise queue+refund is free income
+  return null;
 }

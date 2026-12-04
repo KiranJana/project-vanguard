@@ -38,8 +38,17 @@ test('Battle paused does not advance; speed multiplies', () => {
   b.paused = true; b.update(1000); expect(b.state.tick).toBe(0);
   b.paused = false; b.speed = 2; b.update(TICK_MS * 2 + 0.01); expect(b.state.tick).toBe(4);
 });
+test('dispatch applies immediately and returns the rejection', () => {
+  const b = new Battle(loadContent(), 1, EASY);
+  expect(b.dispatch({ type: 'queue', side: 0, unitId: 'juggernaut' })).toEqual({ type: 'rejected', side: 0, reason: 'gold' });
+  b.paused = true;
+  expect(b.dispatch({ type: 'queue', side: 0, unitId: 'levy' })).toBeNull();
+  expect(b.state.players[0].queue).toEqual(['levy']);
+  expect(b.state.tick).toBe(0);
+});
 test('Battle returns the events of every tick it ran', () => {
   const b = new Battle(loadContent(), 1, EASY);
-  b.dispatch({ type: 'queue', side: 0, unitId: 'juggernaut' });
-  expect(b.update(TICK_MS + 0.01)).toContainEqual({ type: 'rejected', side: 0, reason: 'gold' });
+  const events = b.update(TICK_MS * 3 + 0.01);
+  expect(b.state.tick).toBe(3);
+  expect(Array.isArray(events)).toBe(true);
 });

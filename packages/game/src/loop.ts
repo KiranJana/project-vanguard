@@ -1,5 +1,5 @@
 import {
-  aiSeed, createBattle, DECIDE_EVERY_TICKS, makeRng, makeView, step,
+  aiSeed, applyCommand, createBattle, DECIDE_EVERY_TICKS, makeRng, makeView, step,
   type BattleState, type Command, type Content, type Controller, type SimEvent,
 } from '@vanguard/sim';
 
@@ -31,7 +31,6 @@ export class Battle {
   paused = false;
   alpha = 0;
   private acc = 0;
-  private pending: Command[] = [];
   private readonly aiRng: () => number;
   private readonly playerRng: () => number;
 
@@ -42,9 +41,12 @@ export class Battle {
     this.playerRng = makeRng(aiSeed(seed, 0));
   }
 
-  /** Queues a command for the next tick (player commands are side 0; the debug hook may send either side). */
-  dispatch(cmd: Command): void {
-    this.pending.push(cmd);
+  /**
+   * Applies a command right away, even while paused, so gold and the queue update instantly.
+   * Same sim function `runMatch` uses between ticks; returns the 'rejected' event, or null when accepted.
+   */
+  dispatch(cmd: Command): SimEvent | null {
+    return applyCommand(this.state, this.content, cmd);
   }
 
   /** Advances by wall-clock time; returns every event produced. */
@@ -54,8 +56,7 @@ export class Battle {
     this.alpha = clock.alpha;
     const events: SimEvent[] = [];
     for (let i = 0; i < clock.ticks && this.state.winner === null; i++) {
-      const cmds = this.pending;
-      this.pending = [];
+      const cmds: Command[] = [];
       if (this.state.tick % DECIDE_EVERY_TICKS === 0) {
         for (const c of this.ai.decide(makeView(this.state, this.content, 1), this.content, this.aiRng)) if (c.side === 1) cmds.push(c);
         if (this.playerAi) for (const c of this.playerAi.decide(makeView(this.state, this.content, 0), this.content, this.playerRng)) if (c.side === 0) cmds.push(c);
@@ -71,7 +72,5 @@ export class Battle {
   }
 
   /** Sim-only: nothing to free. GPU resources live in BattleView. */
-  dispose(): void {
-    this.pending = [];
-  }
+  dispose(): void {}
 }

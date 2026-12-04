@@ -9,7 +9,8 @@ import { mountUi } from './ui/App';
 const content = loadContent();
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const game = new Game(canvas, content);
-const actions = createActions(game);
+const params = new URLSearchParams(window.location.search);
+const actions = createActions(game, { demo: !params.has('nodemo') });
 mountUi(document.getElementById('ui')!, content, actions);
 
 installDebugHook(game.gfx.renderer, {
@@ -25,7 +26,6 @@ installDebugHook(game.gfx.renderer, {
   game,
 });
 
-const params = new URLSearchParams(window.location.search);
 const auto = params.get('autostart') as Difficulty | null;
 if (auto === 'easy' || auto === 'normal' || auto === 'hard') {
   actions.start(auto, params.has('seed') ? Number(params.get('seed')) : undefined);

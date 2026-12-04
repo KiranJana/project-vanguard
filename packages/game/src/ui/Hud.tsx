@@ -24,6 +24,7 @@ function TopBar({ hud, actions }: { hud: HudSnapshot; actions: Actions }) {
         <div className="stat gold" data-testid="gold"><b>{hud.gold}</b><span>gold</span></div>
         <div className="stat"><b>+{hud.income.toFixed(1)}</b><span>per sec</span></div>
         <div className="stat" data-testid="supply"><b>{hud.supplyUsed}/{hud.supplyCap}</b><span>supply</span></div>
+        <div className={`stat clock ${hud.secondsLeft <= 60 ? 'late' : ''}`} data-testid="clock"><b>{Math.floor(hud.secondsLeft / 60)}:{String(hud.secondsLeft % 60).padStart(2, '0')}</b><span>time left</span></div>
         <div className={`stat wave ${hud.waveSeconds <= 3 ? 'soon' : ''}`} data-testid="wave"><b>{hud.waveSeconds}s</b><span>next wave</span></div>
         <div className="stat army"><b><i className="c0">{hud.army[0]}</i> : <i className="c1">{hud.army[1]}</i></b><span>on field</span></div>
         <div className="speed">

@@ -111,4 +111,43 @@ test.describe('ui', () => {
     await page.waitForTimeout(300);
     expect(((await v(page, 'memory()')) as { geometries: number }).geometries).toBeLessThanOrEqual(first + 2);
   });
+
+  test('recruiting while paused takes effect immediately', async ({ page }) => { // review: Important 2
+    await page.goto('/?debug&autostart=normal');
+    await page.waitForFunction(() => ((window as any).__vanguard?.state?.()?.tick ?? 0) > 3);
+    await page.keyboard.press('Space');
+    const t0 = await tick(page);
+    const g0 = (await v(page, 'state().players[0].gold')) as number;
+    await page.keyboard.press('Digit1');
+    await expect.poll(() => v(page, 'state().players[0].gold')).toBe(g0 - ((await v(page, 'game.content.units.levy.cost')) as number));
+    await expect(page.getByTestId('card-levy')).toContainText('1');
+    expect(await tick(page)).toBe(t0);
+  });
+
+  test('Esc twice keeps a Space-pause paused', async ({ page }) => { // review: Minor 5
+    await page.goto('/?debug&autostart=normal');
+    await page.waitForFunction(() => !!(window as any).__vanguard?.state?.());
+    await page.keyboard.press('Space');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('button', { name: 'Resume' })).toHaveCount(0);
+    expect(await v(page, 'paused()')).toBe(true);
+  });
+
+  test('main menu after a match brings the attract battle back', async ({ page }) => { // review: Minor 4
+    await page.goto('/?debug&autostart=normal');
+    await page.waitForFunction(() => !!(window as any).__vanguard?.state?.());
+    await page.evaluate(() => (window as any).__vanguard.forceBaseHp(1, 0));
+    await page.getByRole('button', { name: 'Main menu' }).click();
+    await expect(page.getByText('VANGUARD')).toBeVisible();
+    expect(await v(page, 'game.demo')).toBe(true);
+  });
+
+  test('time limit ending is explained and the clock shows', async ({ page }) => { // review: Minor 3
+    await page.goto('/?debug&autostart=normal');
+    await page.waitForFunction(() => !!(window as any).__vanguard?.state?.());
+    await expect(page.getByTestId('clock')).toContainText('20:00');
+    await page.evaluate(() => { const g = (window as any).__vanguard.game; g.battle.state.tick = g.content.rules.timeLimitTicks - 3; });
+    await expect(page.getByText(/Time ran out/)).toBeVisible();
+  });
 });

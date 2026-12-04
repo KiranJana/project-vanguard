@@ -70,7 +70,7 @@ export class Game {
     this.demo = false;
   }
 
-  dispatch(cmd: Command): void { this.battle?.dispatch(cmd); }
+  dispatch(cmd: Command): SimEvent | null { return this.battle?.dispatch(cmd) ?? null; }
   setSpeed(speed: Speed): void { if (this.battle) this.battle.speed = speed; }
   get state(): BattleState | null { return this.battle?.state ?? null; }
   get pixelRatio(): number { return this.gfx.renderer.getPixelRatio(); }

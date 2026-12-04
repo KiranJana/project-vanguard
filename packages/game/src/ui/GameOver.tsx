@@ -8,7 +8,8 @@ export function GameOver({ actions }: { actions: Actions }) {
     <div className="screen dim panel-root">
       <div className={`menu-card panel over ${title.toLowerCase()}`}>
         <h1 className="title">{title}</h1>
-        {result.surrendered && <p className="subtitle">You yielded the field.</p>}
+        {result.reason === 'surrender' && <p className="subtitle">You yielded the field.</p>}
+        {result.reason === 'time' && <p className="subtitle">Time ran out: the stronger gate takes the day.</p>}
         <div className="summary">
           <div><b>{result.minutes}</b><span>minutes</span></div>
           <div><b>{result.fielded}</b><span>units fielded</span></div>
