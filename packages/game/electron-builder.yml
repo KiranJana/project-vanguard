@@ -1,0 +1,17 @@
+appId: dev.vanguard.game
+productName: Vanguard
+directories:
+  output: release
+files:
+  - dist/**
+  - dist-electron/**
+  - package.json
+asar: true
+mac:
+  target: [dir, zip]
+  category: public.app-category.strategy-games
+  identity: null
+win:
+  target: portable
+portable:
+  artifactName: Vanguard-${version}-portable.exe

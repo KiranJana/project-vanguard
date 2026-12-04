@@ -58,3 +58,10 @@ Design: `docs/specs/2026-12-04-vanguard-preproduction-design.md`. Current plan: 
 | renderer / view | read-only projection of state, interpolated between ticks |
 | HUD | UI layer subscribed to a 10 Hz state snapshot |
 | instancing | batching N draws of one mesh into one GPU call |
+
+## Building the apps
+
+- Mac: `npm run dist:mac -w @vanguard/game` → `packages/game/release/mac-arm64/Vanguard.app` (+ zip). Unsigned: first launch needs
+  System Settings → Privacy & Security → "Open Anyway".
+- Windows: `npm run dist:win -w @vanguard/game` **works on the Mac** (no Wine needed for the `portable` target, verified
+  2026-12-04) → `packages/game/release/Vanguard-<version>-portable.exe`. Copy it to the Windows PC; SmartScreen → More info → Run anyway.

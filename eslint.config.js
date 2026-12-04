@@ -15,6 +15,11 @@ export default tseslint.config(
     },
   },
   {
+    // e2e tests poke at the window.__vanguard debug hook, which is untyped from the test side.
+    files: ['e2e/**/*.ts'],
+    rules: { '@typescript-eslint/no-explicit-any': 'off' },
+  },
+  {
     // DOMAIN LAYER: pure, deterministic, no platform APIs.
     files: ['packages/sim/src/**/*.ts'],
     languageOptions: { globals: {} },
