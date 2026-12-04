@@ -22,5 +22,6 @@ mkdirSync('reports', { recursive: true });
 const file = path.join('reports', `balance-${date}.md`);
 if (assert) writeFileSync(file, md);
 console.log(md);
-console.log(`${r.pass ? 'PASS' : 'FAIL'} in ${((Date.now() - t0) / 1000).toFixed(1)} s${assert ? ` → ${file}` : ''}`);
+const verdict = `criteria ${r.pass ? 'PASS' : 'FAIL'}`;
+console.log(assert ? `${verdict} in ${((Date.now() - t0) / 1000).toFixed(1)} s → ${file}` : `balance smoke ran OK (${verdict}, not asserted)`);
 if (assert && !r.pass) process.exit(1);
