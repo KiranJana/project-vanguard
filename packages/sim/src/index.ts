@@ -6,3 +6,7 @@ export { baseFront, createBattle, spawnUnit } from './state';
 export { applyCommand } from './commands';
 export { step } from './step';
 export { buildIndex, nearestEnemy, unitsWithin, type SpatialIndex } from './spatial';
+export { makeView, type PlayerView } from './view';
+export { aiSeed, DECIDE_EVERY_TICKS, type Controller } from './ai/controller';
+export type { Replay } from './replay';
+export { hashState, replayMatch, runMatch, type MatchResult } from './match';
