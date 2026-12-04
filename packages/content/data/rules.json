@@ -1,0 +1,16 @@
+{
+  "tickHz": 30,
+  "startGold": 150,
+  "baseIncomeTenths": 100,
+  "incomeIntervalTicks": 30,
+  "firstWaveTicks": 300,
+  "waveIntervalTicks": 450,
+  "supplyCap": 50,
+  "laneLength": 1000,
+  "laneWidth": 60,
+  "baseHp": 3000,
+  "baseFrontOffset": 40,
+  "sightRange": 220,
+  "timeLimitTicks": 36000,
+  "laneSlots": [-24, -12, 0, 12, 24]
+}

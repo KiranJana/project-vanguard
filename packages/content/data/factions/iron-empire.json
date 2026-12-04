@@ -1,0 +1,16 @@
+{
+  "id": "iron-empire",
+  "name": "Iron Empire",
+  "roster": [
+    "levy",
+    "bowman",
+    "shieldbearer",
+    "duelist",
+    "halberdier",
+    "crossbowman",
+    "battlemage",
+    "cleric",
+    "knight",
+    "juggernaut"
+  ]
+}
