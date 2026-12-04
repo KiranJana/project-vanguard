@@ -1,8 +1,8 @@
 import { expect, test } from 'vitest';
-import { loadContent } from '@vanguard/content';
+import { planContent } from './fixture';
 import { createBattle, step } from '../src/index';
 
-const c = loadContent();
+const c = planContent;
 
 test('createBattle starts from the rules', () => {
   const s = createBattle(c, 1);

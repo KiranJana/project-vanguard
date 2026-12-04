@@ -1,8 +1,8 @@
 import { expect, test } from 'vitest';
-import { loadContent } from '@vanguard/content';
+import { planContent } from './fixture';
 import { buildIndex, createBattle, nearestEnemy, spawnUnit, step, type BattleState, type SimEvent, type Unit } from '../src/index';
 
-const c = loadContent();
+const c = planContent;
 const fresh = (): BattleState => { const s = createBattle(c, 1); s.waveCountdown = 1e9; return s; };
 const run = (s: BattleState, n: number): SimEvent[] => { const all: SimEvent[] = []; for (let i = 0; i < n; i++) all.push(...step(s, c, [])); return all; };
 
@@ -161,4 +161,22 @@ test('mass AoE wipe leaves no survivor pointing at a dead target', () => { // Re
   expect(() => step(s, c, [])).not.toThrow();
   expect(ok()).toBe(true);
   expect(duelists.every((d) => d.hp > 0)).toBe(true);
+});
+
+test('damage variance rolls each hit within ±pct of base, deterministically per seed', () => {
+  const v: typeof c = { ...c, rules: { ...c.rules, damageVariancePct: 20 } };
+  const amounts = (seed: number) => {
+    const s = createBattle(v, seed); s.waveCountdown = 1e9;
+    spawnUnit(s, v, 0, 'duelist', 500, 0);
+    const t = spawnUnit(s, v, 1, 'juggernaut', 510, 0); t.hp = t.maxHp = 1e6;
+    const out: number[] = [];
+    for (let i = 0; i < 2400; i++) { t.cooldown = 999; for (const e of step(s, v, [])) if (e.type === 'hit') out.push(e.amount); }
+    return out;
+  };
+  const a = amounts(5);
+  expect(a.length).toBeGreaterThan(50);
+  expect(a.every((x) => Number.isInteger(x) && x >= 4 && x <= 8)).toBe(true); // duelist vs armored = 6 ± 20%
+  expect(new Set(a).size).toBeGreaterThan(1);
+  expect(amounts(5)).toEqual(a);
+  expect(amounts(6)).not.toEqual(a);
 });

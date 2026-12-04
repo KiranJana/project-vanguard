@@ -17,6 +17,12 @@ export interface Rules {
   firstWaveTicks: number; waveIntervalTicks: number; supplyCap: number;
   laneLength: number; laneWidth: number; baseHp: number; baseFrontOffset: number;
   sightRange: number; timeLimitTicks: number; laneSlots: number[];
+  /** Each base has a tower that shoots the nearest enemy within towerRange of its base front (0 damage = off). */
+  towerDamage: number; towerCooldownTicks: number; towerRange: number;
+  /** Escalation: tower damage fades linearly to 0 between these ticks, so late game turns decisive. */
+  towerFalloffStartTicks: number; towerFalloffEndTicks: number;
+  /** Each unit hit rolls ±this percent of its base damage (seeded; 0 = exact). */
+  damageVariancePct: number;
 }
 
 export interface FactionDef { id: string; name: string; roster: string[] }
@@ -36,7 +42,7 @@ export interface Projectile {
 
 export interface PlayerState {
   gold: number; incomeTenths: number; incomeAcc: number;
-  queue: string[]; supplyUsed: number; baseHp: number;
+  queue: string[]; supplyUsed: number; baseHp: number; towerCooldown: number;
 }
 
 export interface BattleState {
@@ -60,6 +66,7 @@ export type SimEvent =
   | { type: 'heal'; targetId: number; amount: number }
   | { type: 'death'; unitId: number; side: Side; defId: string; x: number; z: number }
   | { type: 'baseHit'; side: Side; amount: number }
+  | { type: 'towerShot'; side: Side; targetId: number }
   | { type: 'wave'; side: Side; count: number }
   | { type: 'rejected'; side: Side; reason: RejectReason }
   | { type: 'gameOver'; winner: Side | 'draw' };

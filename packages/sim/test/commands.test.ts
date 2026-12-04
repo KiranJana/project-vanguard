@@ -1,8 +1,8 @@
 import { expect, test } from 'vitest';
-import { loadContent } from '@vanguard/content';
+import { planContent } from './fixture';
 import { createBattle, step } from '../src/index';
 
-const c = loadContent();
+const c = planContent;
 
 test('queue deducts gold, adds supply and income', () => {
   const s = createBattle(c, 1);

@@ -5,12 +5,24 @@
   "incomeIntervalTicks": 30,
   "firstWaveTicks": 300,
   "waveIntervalTicks": 450,
-  "supplyCap": 50,
+  "supplyCap": 100,
   "laneLength": 1000,
   "laneWidth": 60,
-  "baseHp": 3000,
+  "baseHp": 4000,
   "baseFrontOffset": 40,
   "sightRange": 220,
   "timeLimitTicks": 36000,
-  "laneSlots": [-24, -12, 0, 12, 24]
+  "laneSlots": [
+    -24,
+    -12,
+    0,
+    12,
+    24
+  ],
+  "towerDamage": 25,
+  "towerCooldownTicks": 30,
+  "towerRange": 160,
+  "towerFalloffStartTicks": 8100,
+  "towerFalloffEndTicks": 17100,
+  "damageVariancePct": 15
 }

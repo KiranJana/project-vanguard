@@ -12,11 +12,13 @@ test('loads Iron Empire with 10 units, roster order = hotkeys 1..0', () => {
   expect(c.faction.roster).toHaveLength(10);
   expect(c.faction.roster.map((id) => c.units[id]!.hotkey).join('')).toBe('1234567890');
 });
-test('starting values match the plan', () => {
+test('shipped content keeps its shape (values are tuned by the balance CLI)', () => {
   const c = loadContent();
-  expect(c.rules).toMatchObject({ tickHz: 30, startGold: 150, baseIncomeTenths: 100, supplyCap: 50, laneLength: 1000, baseHp: 3000 });
-  expect(c.units.juggernaut).toMatchObject({ cost: 400, supply: 8, hp: 1400, armor: 'armored', aoeRadius: 30 });
-  expect(c.units.cleric!.heal).toBe(18);
+  expect(c.rules.tickHz).toBe(30);
+  const byCost = [...c.faction.roster].sort((a, b) => c.units[b]!.cost - c.units[a]!.cost);
+  expect(byCost[0]).toBe('juggernaut');
+  expect(c.units.cleric!.heal).toBeGreaterThan(0);
+  expect(c.units.battlemage!.aoeRadius).toBeGreaterThan(0);
 });
 test('rejects a negative cost with a path', () => {
   const raw = rawFixture(); raw.units[0].cost = -1;

@@ -18,7 +18,8 @@ export function runWaves(state: BattleState, content: Content, events: SimEvent[
     const back = side === 0 ? -1 : 1; // rows stack toward the side's own base
     order.forEach((defId, k) => {
       const z = laneSlots[k % laneSlots.length]!;
-      const x = front + back * ROW_SPACING * Math.floor(k / laneSlots.length);
+      const raw = front + back * ROW_SPACING * Math.floor(k / laneSlots.length);
+      const x = Math.min(content.rules.laneLength, Math.max(0, raw)); // big waves pile up at the lane edge
       events.push({ type: 'spawn', unitId: spawnUnit(state, content, side, defId, x, z).id });
     });
     p.queue = [];

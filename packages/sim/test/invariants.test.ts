@@ -1,9 +1,9 @@
 import fc from 'fast-check';
 import { expect, test } from 'vitest';
-import { loadContent } from '@vanguard/content';
+import { planContent } from './fixture';
 import { createBattle, step, type Command } from '../src/index';
 
-const c = loadContent();
+const c = planContent;
 
 test('invariants hold for random command streams', () => {
   let steps = 0;

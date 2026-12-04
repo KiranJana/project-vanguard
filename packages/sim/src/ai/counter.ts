@@ -50,7 +50,9 @@ export function counterBot(profile: CounterProfile): Controller {
   return {
     name: `counter(${profile.reserveFraction},${profile.randomness},${profile.scanEveryTicks})`,
     decide(view, content, rng) {
-      if (view.tick % profile.scanEveryTicks >= DECIDE_EVERY_TICKS) return [];
+      // Shop on scan ticks, and always on the last decision before the wave horn (queued units spawn then).
+      const lastCall = view.waveCountdown <= DECIDE_EVERY_TICKS;
+      if (!lastCall && view.tick % profile.scanEveryTicks >= DECIDE_EVERY_TICKS) return [];
       const purse = new Purse(view);
       const defs = rosterDefs(content);
       const enemies = view.enemyArmor.light + view.enemyArmor.armored;

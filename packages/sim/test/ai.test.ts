@@ -55,7 +55,7 @@ test('AI never issues a rejected command', () => {
   }
 });
 test('random and spam bots respect gold and supply', () => {
-  const v = viewWith({ gold: 10_000, supplyUsed: 45 });
+  const v = viewWith({ gold: 10_000, supplyUsed: c.rules.supplyCap - 5 });
   const r = randomBot().decide(v, c, makeRng(3));
   expect(r.reduce((n, cmd) => n + c.units[cmd.unitId]!.supply, 0)).toBeLessThanOrEqual(5);
   expect(spamBot('knight').decide(v, c, makeRng(3))).toHaveLength(1);

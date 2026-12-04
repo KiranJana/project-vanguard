@@ -1,8 +1,8 @@
 import { expect, test } from 'vitest';
-import { loadContent } from '@vanguard/content';
+import { planContent } from './fixture';
 import { createBattle, makeRng, nextRandom } from '../src/index';
 
-const c = loadContent();
+const c = planContent;
 
 test('rng is deterministic per seed', () => {
   const a = createBattle(c, 42), b = createBattle(c, 42);

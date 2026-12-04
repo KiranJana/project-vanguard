@@ -12,9 +12,11 @@
     "lint": "eslint .",
     "typecheck": "tsc -p packages/sim && tsc -p packages/sim/tsconfig.test.json && tsc -p packages/content && tsc -p packages/tools && tsc -p packages/game",
     "test": "vitest run",
-    "verify": "npm run lint && npm run typecheck && npm run validate:content && npm run test",
+    "verify": "npm run lint && npm run typecheck && npm run validate:content && npm run test && npm run balance:smoke",
     "e2e": "playwright test",
-    "validate:content": "tsx packages/tools/src/validate-content.ts"
+    "validate:content": "tsx packages/tools/src/validate-content.ts",
+    "balance": "tsx packages/tools/src/balance.ts --runs 200",
+    "balance:smoke": "tsx packages/tools/src/balance.ts --runs 2 --no-assert"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

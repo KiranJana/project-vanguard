@@ -1,8 +1,8 @@
 import { expect, test } from 'vitest';
-import { loadContent } from '@vanguard/content';
+import { planContent } from './fixture';
 import { createBattle, step } from '../src/index';
 
-const c = loadContent();
+const c = planContent;
 
 test('first wave at tick 300 spawns queued units at base fronts', () => {
   const s = createBattle(c, 1);
@@ -45,4 +45,14 @@ test('the next wave comes 450 ticks later', () => {
   expect(s.units).toHaveLength(0);
   step(s, c, []);
   expect(s.units).toHaveLength(1);
+});
+
+test('a full 50-supply wave stays inside the lane on both sides', () => {
+  const s = createBattle(c, 1); s.players[0].gold = s.players[1].gold = 99999;
+  const cmds = [0, 1].flatMap((side) => Array.from({ length: 50 }, () => ({ type: 'queue' as const, side: side as 0 | 1, unitId: 'levy' })));
+  step(s, c, cmds);
+  for (let i = 1; i < 300; i++) step(s, c, []);
+  expect(s.units).toHaveLength(100);
+  expect(Math.min(...s.units.map((u) => u.x))).toBeGreaterThanOrEqual(0);
+  expect(Math.max(...s.units.map((u) => u.x))).toBeLessThanOrEqual(c.rules.laneLength);
 });

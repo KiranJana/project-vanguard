@@ -23,6 +23,9 @@ export const rulesSchema = z.object({
   firstWaveTicks: int1, waveIntervalTicks: int1, supplyCap: int1,
   laneLength: int1, laneWidth: int1, baseHp: int1, baseFrontOffset: int0,
   sightRange: int1, timeLimitTicks: int1, laneSlots: z.array(z.number().int()).min(1),
+  towerDamage: int0, towerCooldownTicks: int1, towerRange: int0,
+  towerFalloffStartTicks: int0, towerFalloffEndTicks: int0,
+  damageVariancePct: z.number().int().min(0).max(50),
 }).strict() satisfies z.ZodType<Rules>;
 
 export const factionSchema = z.object({

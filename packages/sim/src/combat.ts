@@ -1,6 +1,15 @@
+import { nextRandom } from './rng';
 import { baseFront } from './state';
 import { buildIndex, nearestEnemy, unitsWithin, type SpatialIndex } from './spatial';
 import type { BattleState, Content, SimEvent, Side, Unit, UnitDef } from './types';
+
+/** Tower damage after the linear late-game falloff (integer). */
+export function currentTowerDamage(rules: Content['rules'], tick: number): number {
+  const { towerDamage: d, towerFalloffStartTicks: a, towerFalloffEndTicks: b } = rules;
+  if (tick <= a) return d;
+  if (tick >= b) return 0;
+  return Math.floor((d * (b - tick)) / (b - a));
+}
 
 interface Hit { target: Unit; amount: number; attackerId: number }
 
@@ -34,6 +43,11 @@ function moveToward(u: Unit, def: UnitDef, targetX: number, stopDist: number): v
  */
 export function runCombat(state: BattleState, content: Content, events: SimEvent[]): void {
   const { rules } = content;
+  /** Seeded ±damageVariancePct roll on a base damage value (integer in, integer out). */
+  const roll = (base: number): number => {
+    const spread = Math.round((base * rules.damageVariancePct) / 100);
+    return spread > 0 ? base - spread + Math.floor(nextRandom(state) * (2 * spread + 1)) : base;
+  };
   for (const u of state.units) { u.prevX = u.x; u.prevZ = u.z; }
   const index = buildIndex(state.units);
   const byId = new Map<number, Unit>();
@@ -79,10 +93,10 @@ export function runCombat(state: BattleState, content: Content, events: SimEvent
         events.push({ type: 'projectile', projectileId: p.id });
       } else if (def.aoeRadius > 0) {
         for (const e of unitsWithin(index, target.side, target.x, def.aoeRadius)) {
-          hits.push({ target: e, amount: damageVs(def, content.units[e.defId]!), attackerId: u.id });
+          hits.push({ target: e, amount: roll(damageVs(def, content.units[e.defId]!)), attackerId: u.id });
         }
       } else {
-        hits.push({ target, amount: damageVs(def, tDef), attackerId: u.id });
+        hits.push({ target, amount: roll(damageVs(def, tDef)), attackerId: u.id });
       }
     } else {
       const bf = baseFront(content, enemyOf(u.side));
@@ -90,7 +104,25 @@ export function runCombat(state: BattleState, content: Content, events: SimEvent
       if (u.cooldown > 0) continue;
       u.cooldown = def.cooldownTicks;
       events.push({ type: 'attack', attackerId: u.id, targetId: -1 });
-      baseHits.push({ side: enemyOf(u.side), amount: def.dmgVsArmored });
+      baseHits.push({ side: enemyOf(u.side), amount: roll(def.dmgVsArmored) });
+    }
+  }
+
+  // Base towers: shoot the nearest enemy near their own base front.
+  const towerDamage = currentTowerDamage(rules, state.tick);
+  if (towerDamage > 0) {
+    for (const side of [0, 1] as const) {
+      const p = state.players[side];
+      if (p.towerCooldown > 0) { p.towerCooldown--; continue; }
+      const bf = baseFront(content, side);
+      let best: Unit | null = null;
+      for (const e of unitsWithin(index, enemyOf(side), bf, rules.towerRange)) {
+        if (!best || Math.abs(e.x - bf) < Math.abs(best.x - bf) || (Math.abs(e.x - bf) === Math.abs(best.x - bf) && e.id < best.id)) best = e;
+      }
+      if (!best) continue;
+      p.towerCooldown = rules.towerCooldownTicks - 1;
+      events.push({ type: 'towerShot', side, targetId: best.id });
+      hits.push({ target: best, amount: towerDamage, attackerId: -1 });
     }
   }
 
@@ -125,10 +157,10 @@ export function runCombat(state: BattleState, content: Content, events: SimEvent
       const center = alive ? target.x : p.toX;
       for (const e of state.units) {
         if (e.side === p.side || e.hp <= 0 || Math.abs(e.x - center) > def.aoeRadius) continue;
-        applyHit({ target: e, amount: damageVs(def, content.units[e.defId]!), attackerId: p.ownerId });
+        applyHit({ target: e, amount: roll(damageVs(def, content.units[e.defId]!)), attackerId: p.ownerId });
       }
     } else if (alive) {
-      applyHit({ target, amount: damageVs(def, content.units[target.defId]!), attackerId: p.ownerId });
+      applyHit({ target, amount: roll(damageVs(def, content.units[target.defId]!)), attackerId: p.ownerId });
     }
   }
   state.projectiles = flying;

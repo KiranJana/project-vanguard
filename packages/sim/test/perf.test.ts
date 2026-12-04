@@ -1,8 +1,8 @@
 import { expect, test } from 'vitest';
-import { loadContent } from '@vanguard/content';
+import { planContent } from './fixture';
 import { createBattle, spawnUnit, step } from '../src/index';
 
-const c = loadContent();
+const c = planContent;
 
 test('perf: 1000 units, average step < 2 ms', () => {
   const s = createBattle(c, 1); s.waveCountdown = 1e9;

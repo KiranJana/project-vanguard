@@ -1,9 +1,9 @@
 import { expect, test } from 'vitest';
-import { loadContent } from '@vanguard/content';
+import { planContent } from './fixture';
 import { createBattle, hashState, makeView, runMatch, spawnUnit } from '../src/index';
 import { bot } from './helpers';
 
-const c = loadContent();
+const c = planContent;
 
 test('same seed + controllers → identical final hash', () => {
   expect(runMatch(c, 7, [bot('levy'), bot('bowman')]).finalHash).toBe(runMatch(c, 7, [bot('levy'), bot('bowman')]).finalHash);

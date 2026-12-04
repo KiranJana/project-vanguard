@@ -2,7 +2,7 @@ import type { BattleState, Content, PlayerState, Side, Unit } from './types';
 
 function newPlayer(content: Content): PlayerState {
   const r = content.rules;
-  return { gold: r.startGold, incomeTenths: r.baseIncomeTenths, incomeAcc: 0, queue: [], supplyUsed: 0, baseHp: r.baseHp };
+  return { gold: r.startGold, incomeTenths: r.baseIncomeTenths, incomeAcc: 0, queue: [], supplyUsed: 0, baseHp: r.baseHp, towerCooldown: 0 };
 }
 
 export function createBattle(content: Content, seed: number): BattleState {

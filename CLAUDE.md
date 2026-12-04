@@ -65,3 +65,17 @@ Design: `docs/specs/2026-12-04-vanguard-preproduction-design.md`. Current plan: 
   System Settings → Privacy & Security → "Open Anyway".
 - Windows: `npm run dist:win -w @vanguard/game` **works on the Mac** (no Wine needed for the `portable` target, verified
   2026-12-04) → `packages/game/release/Vanguard-<version>-portable.exe`. Copy it to the Windows PC; SmartScreen → More info → Run anyway.
+
+## Balance (how the economy is meant to work — learned in Phase 1 tuning)
+
+- `npm run balance` (200 matches/cell, ~90 s) writes `reports/balance-<date>.md`; `npm run balance:smoke` is in `verify`.
+  `tsx packages/tools/src/autotune.ts` nudges unit costs (keeps the average price constant). `scripts/sweep.ts` and
+  `scripts/trace-match.ts` are dev probes for rules and single matches.
+- **Gold must be the binding constraint, not supply.** If both sides sit at the supply cap with spare gold, the loser of a
+  fight rebuys everything next wave and the lane stalemates. Hence: small permanent income boosts (~0.025 tenths per gold),
+  and supply cap 100.
+- **Base towers** stop early rushes; their damage **fades between minutes 4.5 and 9.5** so late game turns decisive.
+- **Damage variance (±15%, seeded)** keeps outcomes from being all-or-nothing, which also makes win rates tunable.
+- Counter-picking swings are what end matches: an AI that blends its army evenly causes mirror stalemates.
+- Sim *mechanics* tests use `packages/sim/test/fixture.ts` (the plan's original numbers, towers off, no variance) so tuning the
+  shipped JSON never changes what a mechanics test means. AI, golden and balance tests use the shipped content.
