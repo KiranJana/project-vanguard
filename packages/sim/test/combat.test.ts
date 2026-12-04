@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { planContent } from './fixture';
-import { buildIndex, createBattle, nearestEnemy, spawnUnit, step, type BattleState, type SimEvent, type Unit } from '../src/index';
+import { buildIndex, createBattle, nearestEnemy, nearestEnemy2D, spawnUnit, step, type BattleState, type SimEvent, type Unit } from '../src/index';
 
 const c = planContent;
 const fresh = (): BattleState => { const s = createBattle(c, 1); s.waveCountdown = 1e9; return s; };
@@ -66,10 +66,10 @@ test('projectile fizzles if its target dies first', () => {
   expect(s.projectiles).toHaveLength(0);
 });
 
-test('battlemage AoE hits every levy within 40', () => {
+test('battlemage AoE hits every levy within a 40 circle', () => {
   const s = fresh();
   spawnUnit(s, c, 0, 'battlemage', 500, 0);
-  const levies = [640, 645, 650, 660, 670].map((x, i) => spawnUnit(s, c, 1, 'levy', x, [-24, -12, 0, 12, 24][i]!));
+  const levies = ([[640, 0], [652, 12], [652, -12], [664, 0], [660, 24]] as const).map(([x, z]) => spawnUnit(s, c, 1, 'levy', x, z));
   const ev = run(s, 25);
   const hits = ev.filter((e): e is Extract<SimEvent, { type: 'hit' }> => e.type === 'hit');
   expect(hits.map((h) => h.targetId).sort()).toEqual(levies.map((l) => l.id).sort());
@@ -179,4 +179,64 @@ test('damage variance rolls each hit within ±pct of base, deterministically per
   expect(new Set(a).size).toBeGreaterThan(1);
   expect(amounts(5)).toEqual(a);
   expect(amounts(6)).not.toEqual(a);
+});
+
+test('2D range: a melee unit level on x but far across the lane must walk over before it hits', () => {
+  const s = fresh();
+  const d = spawnUnit(s, c, 0, 'duelist', 500, -24);
+  const l = spawnUnit(s, c, 1, 'levy', 505, 24); l.cooldown = 999;
+  expect(step(s, c, []).some((e) => e.type === 'hit')).toBe(false); // |dx| 5 but 48 apart on z
+  expect(d.z).toBeGreaterThan(-24); // stepped toward the levy across the lane
+  expect(run(s, 60).some((e) => e.type === 'hit' && e.targetId === l.id)).toBe(true);
+});
+
+test('nearestEnemy2D measures true distance, ties to the lower id', () => {
+  const s = fresh();
+  const me = spawnUnit(s, c, 0, 'levy', 500, 0);
+  const far = spawnUnit(s, c, 1, 'levy', 505, 24);  // dx 5, dist ≈ 24.5
+  const near = spawnUnit(s, c, 1, 'levy', 515, 0);  // dx 15, dist 15
+  const idx = buildIndex(s.units);
+  expect(nearestEnemy2D(idx, me, 220)!.id).toBe(near.id);
+  expect(nearestEnemy2D(idx, me, 10)).toBeNull();
+  expect(nearestEnemy2D(idx, me, 220, (e) => e !== near)!.id).toBe(far.id);
+});
+
+test('lateralSteerPct caps the sideways step while chasing (lines, not a ball)', () => {
+  const lc = { ...c, rules: { ...c.rules, lateralSteerPct: 35 } };
+  const s = createBattle(lc, 1); s.waveCountdown = 1e9;
+  const edge = lc.rules.laneWidth / 2 - 10;
+  const me = spawnUnit(s, lc, 0, 'levy', 500, -edge);
+  const foe = spawnUnit(s, lc, 1, 'levy', 540, edge);
+  foe.cooldown = 999;
+  step(s, lc, []);
+  const full = lc.units.levy!.speed / 30;
+  expect(me.z + edge).toBeGreaterThan(0);
+  expect(me.z + edge).toBeLessThanOrEqual(full * 0.35 + 1e-9);
+  expect(me.x - 500).toBeGreaterThan(0); // still closes along the lane at its normal x rate
+});
+
+test('siegePriority: a unit in range of the enemy wall hits the wall even with enemies near', () => {
+  for (const siegePriority of [true, false]) {
+    const sc = { ...c, rules: { ...c.rules, siegePriority } };
+    const s = createBattle(sc, 1); s.waveCountdown = 1e9;
+    const wall = sc.rules.laneLength - sc.rules.baseFrontOffset;
+    spawnUnit(s, sc, 0, 'levy', wall - 5, 0);
+    const guard = spawnUnit(s, sc, 1, 'shieldbearer', wall - 20, 0);
+    guard.cooldown = 999;
+    const hp0 = s.players[1].baseHp, ghp = guard.hp;
+    for (let t = 0; t < 60; t++) { guard.cooldown = 999; step(s, sc, []); }
+    if (siegePriority) { expect(s.players[1].baseHp).toBeLessThan(hp0); expect(guard.hp).toBe(ghp); }
+    else { expect(s.players[1].baseHp).toBe(hp0); expect(guard.hp).toBeLessThan(ghp); }
+  }
+});
+
+test('targetDepthWeight prefers the enemy in front over a closer one off to the side; sight stays true distance', () => {
+  const s = fresh();
+  const me = spawnUnit(s, c, 0, 'levy', 500, 0);
+  const side = spawnUnit(s, c, 1, 'levy', 510, 25); // true dist ~27
+  const front = spawnUnit(s, c, 1, 'levy', 540, 0); // true dist 40
+  const idx = buildIndex(s.units);
+  expect(nearestEnemy2D(idx, me, 220, undefined, 1)!.id).toBe(side.id);
+  expect(nearestEnemy2D(idx, me, 220, undefined, 3)!.id).toBe(front.id);
+  expect(nearestEnemy2D(idx, me, 30, undefined, 3)!.id).toBe(side.id); // only the side one is in sight
 });

@@ -8,7 +8,7 @@ test('perf: 1000 units, average step < 2 ms', () => {
   const s = createBattle(c, 1); s.waveCountdown = 1e9;
   const roster = c.faction.roster;
   for (let i = 0; i < 500; i++) {
-    const def = roster[i % roster.length]!; const z = c.rules.laneSlots[i % 5]!;
+    const def = roster[i % roster.length]!; const z = ((i % 5) - 2) * 12;
     spawnUnit(s, c, 0, def, 300 + (i % 100) * 2, z);
     spawnUnit(s, c, 1, def, 700 - (i % 100) * 2, z);
   }

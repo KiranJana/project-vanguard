@@ -7,22 +7,22 @@
   "waveIntervalTicks": 450,
   "supplyCap": 100,
   "laneLength": 1000,
-  "laneWidth": 60,
+  "laneWidth": 200,
   "baseHp": 4000,
   "baseFrontOffset": 40,
   "sightRange": 220,
   "timeLimitTicks": 36000,
-  "laneSlots": [
-    -24,
-    -12,
-    0,
-    12,
-    24
-  ],
+  "formationSpacing": 16,
+  "separationIterations": 2,
+  "holdAggro": 60,
+  "rallyOffset": 80,
   "towerDamage": 25,
   "towerCooldownTicks": 30,
   "towerRange": 160,
   "towerFalloffStartTicks": 8100,
   "towerFalloffEndTicks": 17100,
-  "damageVariancePct": 15
+  "damageVariancePct": 15,
+  "siegePriority": true,
+  "lateralSteerPct": 35,
+  "targetDepthWeight": 3
 }

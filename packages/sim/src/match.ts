@@ -19,6 +19,7 @@ export interface MatchResult {
 export const hashState = (state: BattleState): string => fnv1a(canonicalStringify(state));
 
 function tally(spent: MatchResult['spent'], cmd: Command): void {
+  if (cmd.type === 'stance') return;
   const rec = spent[cmd.side];
   rec[cmd.unitId] = (rec[cmd.unitId] ?? 0) + (cmd.type === 'queue' ? 1 : -1);
 }

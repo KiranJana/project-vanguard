@@ -1,9 +1,11 @@
+import { setStance } from './stance';
 import type { BattleState, Command, Content, SimEvent } from './types';
 
-/** Applies one player command. Returns a 'rejected' event on failure, otherwise null. */
+/** Applies one player command (queue, dequeue or stance). Returns a 'rejected' event on failure, otherwise null. */
 export function applyCommand(state: BattleState, content: Content, cmd: Command): SimEvent | null {
   const reject = (reason: Extract<SimEvent, { type: 'rejected' }>['reason']): SimEvent => ({ type: 'rejected', side: cmd.side, reason });
   if (state.winner !== null) return reject('game-over');
+  if (cmd.type === 'stance') { setStance(state, content, cmd.side, cmd.stance); return null; }
   const def = content.units[cmd.unitId];
   if (!def) return reject('unknown-unit');
   const p = state.players[cmd.side];

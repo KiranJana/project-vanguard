@@ -1,8 +1,8 @@
 import type { BattleState, Content, PlayerState, Side, Unit } from './types';
 
-function newPlayer(content: Content): PlayerState {
+function newPlayer(content: Content, side: Side): PlayerState {
   const r = content.rules;
-  return { gold: r.startGold, incomeTenths: r.baseIncomeTenths, incomeAcc: 0, queue: [], supplyUsed: 0, baseHp: r.baseHp, towerCooldown: 0 };
+  return { gold: r.startGold, incomeTenths: r.baseIncomeTenths, incomeAcc: 0, queue: [], supplyUsed: 0, baseHp: r.baseHp, towerCooldown: 0, stance: 'advance', lineX: baseFront(content, side) };
 }
 
 export function createBattle(content: Content, seed: number): BattleState {
@@ -11,7 +11,7 @@ export function createBattle(content: Content, seed: number): BattleState {
     rng: seed | 0,
     nextId: 1,
     waveCountdown: content.rules.firstWaveTicks,
-    players: [newPlayer(content), newPlayer(content)],
+    players: [newPlayer(content, 0), newPlayer(content, 1)],
     units: [],
     projectiles: [],
     winner: null,

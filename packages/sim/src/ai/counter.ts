@@ -1,4 +1,4 @@
-import type { Content, UnitDef } from '../types';
+import type { Command, Content, Stance, UnitDef } from '../types';
 import type { PlayerView } from '../view';
 import { DECIDE_EVERY_TICKS, type Controller } from './controller';
 import { randomBot } from './bots';
@@ -11,6 +11,28 @@ export interface CounterProfile {
   randomness: number;
   /** How often (ticks) it reads your army and shops; it saves gold in between. */
   scanEveryTicks: number;
+  /** Fall back to the rally line when its field army is worth less than this × the enemy's (0 = never). */
+  fallbackBelow: number;
+  /** Advance again once its field army is worth at least this × the enemy's. */
+  advanceAbove: number;
+}
+
+const armyValue = (counts: Record<string, number>, content: Content): number =>
+  Object.entries(counts).reduce((g, [id, n]) => g + n * content.units[id]!.cost, 0);
+
+/**
+ * Stance by army value, with hysteresis: retreat under the towers when clearly behind (so the next wave can merge),
+ * push again once roughly level. No order while it has nothing on the field.
+ */
+export function stanceCommand(profile: CounterProfile, view: PlayerView, content: Content): Command | null {
+  if (profile.fallbackBelow <= 0) return null;
+  const own = armyValue(view.own, content);
+  if (own === 0) return null;
+  const enemy = armyValue(view.enemy, content);
+  let want: Stance = view.stance;
+  if (own < profile.fallbackBelow * enemy) want = 'fallback';
+  else if (own >= profile.advanceAbove * enemy) want = 'advance';
+  return want === view.stance ? null : { type: 'stance', side: view.side, stance: want };
 }
 
 /** Damage per second (per 30 ticks) a unit deals to light / armored targets, counting AoE splash once. */
@@ -50,43 +72,49 @@ export function counterBot(profile: CounterProfile): Controller {
   return {
     name: `counter(${profile.reserveFraction},${profile.randomness},${profile.scanEveryTicks})`,
     decide(view, content, rng) {
-      // Shop on scan ticks, and always on the last decision before the wave horn (queued units spawn then).
-      const lastCall = view.waveCountdown <= DECIDE_EVERY_TICKS;
-      if (!lastCall && view.tick % profile.scanEveryTicks >= DECIDE_EVERY_TICKS) return [];
-      const purse = new Purse(view);
-      const defs = rosterDefs(content);
-      const enemies = view.enemyArmor.light + view.enemyArmor.armored;
-      const secondWave = content.rules.firstWaveTicks + content.rules.waveIntervalTicks;
-
-      if (enemies === 0 && view.tick < secondWave) {
-        // Nothing to counter yet: invest in income.
-        const eco = defs.reduce((a, b) => (b.incomeBoostTenths / b.cost > a.incomeBoostTenths / a.cost ? b : a));
-        while (purse.canBuy(eco)) purse.buy(eco);
-        return purse.commands;
-      }
-
-      const reserve = Math.floor(view.gold * profile.reserveFraction);
-      const saveBudget = view.gold + (view.incomeTenths / 10) * SAVE_HORIZON_SECONDS;
-      const noisy = defs.map((d) => ({ d, s: counterScore(d, view, content) * (1 + profile.randomness * (rng() * 2 - 1)) }))
-        .sort((a, b) => b.s - a.s || (a.d.id < b.d.id ? -1 : 1));
-      for (;;) {
-        const fits = noisy.filter(({ d }) => d.supply <= purse.supplyFree);
-        const top = fits[0];
-        if (!top) break;
-        if (purse.canBuy(top.d, reserve)) { purse.buy(top.d); continue; }
-        if (top.d.cost <= saveBudget) break; // worth saving for
-        const alt = fits.find(({ d }) => purse.canBuy(d, reserve));
-        if (!alt) break;
-        purse.buy(alt.d);
-      }
-      return purse.commands;
+      const order = stanceCommand(profile, view, content);
+      const shop = shopFor(profile, view, content, rng);
+      return order ? [order, ...shop] : shop;
     },
   };
 }
 
+function shopFor(profile: CounterProfile, view: PlayerView, content: Content, rng: () => number): Command[] {
+  // Shop on scan ticks, and always on the last decision before the wave horn (queued units spawn then).
+  const lastCall = view.waveCountdown <= DECIDE_EVERY_TICKS;
+  if (!lastCall && view.tick % profile.scanEveryTicks >= DECIDE_EVERY_TICKS) return [];
+  const purse = new Purse(view);
+  const defs = rosterDefs(content);
+  const enemies = view.enemyArmor.light + view.enemyArmor.armored;
+  const secondWave = content.rules.firstWaveTicks + content.rules.waveIntervalTicks;
+
+  if (enemies === 0 && view.tick < secondWave) {
+    // Nothing to counter yet: invest in income.
+    const eco = defs.reduce((a, b) => (b.incomeBoostTenths / b.cost > a.incomeBoostTenths / a.cost ? b : a));
+    while (purse.canBuy(eco)) purse.buy(eco);
+    return purse.commands;
+  }
+
+  const reserve = Math.floor(view.gold * profile.reserveFraction);
+  const saveBudget = view.gold + (view.incomeTenths / 10) * SAVE_HORIZON_SECONDS;
+  const noisy = defs.map((d) => ({ d, s: counterScore(d, view, content) * (1 + profile.randomness * (rng() * 2 - 1)) }))
+    .sort((a, b) => b.s - a.s || (a.d.id < b.d.id ? -1 : 1));
+  for (;;) {
+    const fits = noisy.filter(({ d }) => d.supply <= purse.supplyFree);
+    const top = fits[0];
+    if (!top) break;
+    if (purse.canBuy(top.d, reserve)) { purse.buy(top.d); continue; }
+    if (top.d.cost <= saveBudget) break; // worth saving for
+    const alt = fits.find(({ d }) => purse.canBuy(d, reserve));
+    if (!alt) break;
+    purse.buy(alt.d);
+  }
+  return purse.commands;
+}
+
 export const EASY: Controller = randomBot();
-export const NORMAL: Controller = counterBot({ reserveFraction: 0.2, randomness: 0.25, scanEveryTicks: 300 });
-export const HARD: Controller = counterBot({ reserveFraction: 0.1, randomness: 0.05, scanEveryTicks: 150 });
+export const NORMAL: Controller = counterBot({ reserveFraction: 0.2, randomness: 0.25, scanEveryTicks: 300, fallbackBelow: 0.5, advanceAbove: 0.9 });
+export const HARD: Controller = counterBot({ reserveFraction: 0.1, randomness: 0.05, scanEveryTicks: 150, fallbackBelow: 0.6, advanceAbove: 0.95 });
 
 export type Difficulty = 'easy' | 'normal' | 'hard';
 export const AI_PRESETS: Record<Difficulty, Controller> = { easy: EASY, normal: NORMAL, hard: HARD };

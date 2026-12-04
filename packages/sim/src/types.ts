@@ -16,7 +16,21 @@ export interface Rules {
   tickHz: 30; startGold: number; baseIncomeTenths: number; incomeIntervalTicks: number;
   firstWaveTicks: number; waveIntervalTicks: number; supplyCap: number;
   laneLength: number; laneWidth: number; baseHp: number; baseFrontOffset: number;
-  sightRange: number; timeLimitTicks: number; laneSlots: number[];
+  sightRange: number; timeLimitTicks: number;
+  /** Wave formation: units spawn in ranks this far apart, as many columns as fit across laneWidth. */
+  formationSpacing: number;
+  /** Overlap-resolution passes per tick (units are circles that push each other apart). */
+  separationIterations: number;
+  /** Hold/fall back: units engage only enemies up to this far beyond their stance line. */
+  holdAggro: number;
+  /** Fall back: the rally line sits this far in front of the side's own base front. */
+  rallyOffset: number;
+  /** Siege: a (non-healer) unit within range of the enemy base hits the base even if enemy units are around. */
+  siegePriority: boolean;
+  /** Chasing a target, a unit's sideways (z) step is capped at this percent of its full step, so armies close as lines, not a ball. */
+  lateralSteerPct: number;
+  /** Target choice weighs sideways (z) distance this many times over lane (x) distance, so units fight the enemy in front of them. Sight stays true distance. */
+  targetDepthWeight: number;
   /** Each base has a tower that shoots the nearest enemy within towerRange of its base front (0 damage = off). */
   towerDamage: number; towerCooldownTicks: number; towerRange: number;
   /** Escalation: tower damage fades linearly to 0 between these ticks, so late game turns decisive. */
@@ -37,12 +51,18 @@ export interface Unit {
 
 export interface Projectile {
   id: number; side: Side; ownerId: number; ownerDefId: string; targetId: number;
-  fromX: number; toX: number; z: number; fireTick: number; impactTick: number;
+  fromX: number; toX: number; fromZ: number; toZ: number; fireTick: number; impactTick: number;
 }
+
+/** Army order: advance (seek and attack), hold (stand at lineX), fall back (retreat to the rally line and hold). */
+export type Stance = 'advance' | 'hold' | 'fallback';
 
 export interface PlayerState {
   gold: number; incomeTenths: number; incomeAcc: number;
   queue: string[]; supplyUsed: number; baseHp: number; towerCooldown: number;
+  stance: Stance;
+  /** Lane x of the stance line (used by hold and fallback). */
+  lineX: number;
 }
 
 export interface BattleState {
@@ -54,7 +74,8 @@ export interface BattleState {
 
 export type Command =
   | { type: 'queue'; side: Side; unitId: string }
-  | { type: 'dequeue'; side: Side; unitId: string };
+  | { type: 'dequeue'; side: Side; unitId: string }
+  | { type: 'stance'; side: Side; stance: Stance };
 
 export type RejectReason = 'gold' | 'supply' | 'unknown-unit' | 'not-queued' | 'game-over';
 
@@ -68,5 +89,6 @@ export type SimEvent =
   | { type: 'baseHit'; side: Side; amount: number }
   | { type: 'towerShot'; side: Side; targetId: number }
   | { type: 'wave'; side: Side; count: number }
+  | { type: 'stance'; side: Side; stance: Stance; lineX: number }
   | { type: 'rejected'; side: Side; reason: RejectReason }
   | { type: 'gameOver'; winner: Side | 'draw' };

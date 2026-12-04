@@ -1,4 +1,4 @@
-import type { BattleState, Content, Side } from './types';
+import type { BattleState, Content, Side, Stance } from './types';
 
 /** What one player (human or AI) may see: their own economy and the armies on the field. Not the enemy's queue or gold. */
 export interface PlayerView {
@@ -7,6 +7,7 @@ export interface PlayerView {
   baseHp: [number, number];
   own: Record<string, number>; enemy: Record<string, number>;
   enemyArmor: { light: number; armored: number };
+  stance: Stance;
 }
 
 export function makeView(state: BattleState, content: Content, side: Side): PlayerView {
@@ -25,6 +26,6 @@ export function makeView(state: BattleState, content: Content, side: Side): Play
     supplyUsed: p.supplyUsed, supplyCap: content.rules.supplyCap, queue: [...p.queue],
     waveCountdown: state.waveCountdown,
     baseHp: [state.players[0].baseHp, state.players[1].baseHp],
-    own, enemy, enemyArmor,
+    own, enemy, enemyArmor, stance: p.stance,
   };
 }

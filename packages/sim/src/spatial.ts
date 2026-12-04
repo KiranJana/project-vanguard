@@ -51,3 +51,34 @@ export function unitsWithin(index: SpatialIndex, side: 0 | 1, x: number, r: numb
   for (let i = lowerBound(arr, x - r); i < arr.length && arr[i]!.x <= x + r; i++) out.push(arr[i]!);
   return out;
 }
+
+/**
+ * Enemy with the smallest 2D distance to `unit` (ties → lower id), or null if none within maxDist.
+ * Walks outward from unit.x in |dx| order and stops once |dx| alone exceeds the best distance.
+ */
+export function nearestEnemy2D(index: SpatialIndex, unit: Unit, maxDist: number, ok?: (e: Unit) => boolean, depthWeight = 1): Unit | null {
+  const arr = index.bySide[unit.side === 0 ? 1 : 0];
+  let l = lowerBound(arr, unit.x) - 1, r = l + 1;
+  const max2 = maxDist * maxDist, w2 = depthWeight * depthWeight;
+  let best: Unit | null = null, bestRank = Infinity;
+  while (l >= 0 || r < arr.length) {
+    const dl = l >= 0 ? unit.x - arr[l]!.x : Infinity;
+    const dr = r < arr.length ? arr[r]!.x - unit.x : Infinity;
+    const left = dl <= dr;
+    const dx = left ? dl : dr;
+    if (dx * dx > max2 || dx * dx > bestRank) break; // rank >= dx², so nothing further out can win
+    const e = left ? arr[l--]! : arr[r++]!;
+    if (ok && !ok(e)) continue;
+    const dz = e.z - unit.z;
+    if (dx * dx + dz * dz > max2) continue; // sight is true distance
+    const rank = dx * dx + w2 * dz * dz;
+    if (rank < bestRank || (rank === bestRank && best !== null && e.id < best.id)) { best = e; bestRank = rank; }
+  }
+  return best;
+}
+
+/** Units of `side` within distance r of (x, z), in x order. */
+export function unitsWithinCircle(index: SpatialIndex, side: 0 | 1, x: number, z: number, r: number): Unit[] {
+  const r2 = r * r;
+  return unitsWithin(index, side, x, r).filter((u) => (u.x - x) * (u.x - x) + (u.z - z) * (u.z - z) <= r2);
+}

@@ -17,7 +17,7 @@ test('no spawn one tick before the wave', () => {
   for (let i = 1; i < 299; i++) step(s, c, []);
   expect(s.units).toHaveLength(0);
 });
-test('wave emits spawn and wave events, melee spawns before ranged, slots fill then push back', () => {
+test('wave emits spawn and wave events, melee ranks before ranged, ranks centred and stacked back', () => {
   const s = createBattle(c, 1); s.players[0].gold = 9999;
   const order = ['bowman', 'levy', 'bowman', 'levy', 'levy', 'levy', 'levy', 'levy'];
   step(s, c, order.map((unitId) => ({ type: 'queue' as const, side: 0 as const, unitId })));
@@ -27,15 +27,16 @@ test('wave emits spawn and wave events, melee spawns before ranged, slots fill t
   expect(ev.filter((e) => e.type === 'spawn')).toHaveLength(8);
   // 6 levies (melee) first, then 2 bowmen
   expect(s.units.map((u) => u.defId)).toEqual(['levy', 'levy', 'levy', 'levy', 'levy', 'levy', 'bowman', 'bowman']);
-  expect(s.units.map((u) => u.z)).toEqual([-24, -12, 0, 12, 24, -24, -12, 0]);
-  expect(s.units.map((u) => u.x)).toEqual([40, 40, 40, 40, 40, 34, 34, 34]);
+  // a full melee rank of 5, a lone levy centred behind it, then the bowmen centred on a fresh rank
+  expect(s.units.map((u) => u.z)).toEqual([-24, -12, 0, 12, 24, 0, -6, 6]);
+  expect(s.units.map((u) => u.x)).toEqual([40, 40, 40, 40, 40, 28, 16, 16]);
   expect(new Set(s.units.map((u) => u.id)).size).toBe(8);
 });
 test('side 1 is pushed back toward its own base', () => {
   const s = createBattle(c, 1); s.players[1].gold = 9999;
   step(s, c, Array.from({ length: 6 }, () => ({ type: 'queue' as const, side: 1 as const, unitId: 'levy' })));
   for (let i = 1; i < 300; i++) step(s, c, []);
-  expect(s.units.map((u) => u.x)).toEqual([960, 960, 960, 960, 960, 966]);
+  expect(s.units.map((u) => u.x)).toEqual([960, 960, 960, 960, 960, 972]);
 });
 test('the next wave comes 450 ticks later', () => {
   const s = createBattle(c, 1);

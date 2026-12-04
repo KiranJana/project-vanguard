@@ -1,6 +1,8 @@
 import { nextRandom } from './rng';
 import { baseFront } from './state';
-import { buildIndex, nearestEnemy, unitsWithin, type SpatialIndex } from './spatial';
+import { separate } from './collision';
+import { buildIndex, nearestEnemy2D, unitsWithin, unitsWithinCircle, type SpatialIndex } from './spatial';
+import { fwd, stanceLimit } from './stance';
 import type { BattleState, Content, SimEvent, Side, Unit, UnitDef } from './types';
 
 /** Tower damage after the linear late-game falloff (integer). */
@@ -15,13 +17,15 @@ interface Hit { target: Unit; amount: number; attackerId: number }
 
 const enemyOf = (side: Side): Side => (side === 0 ? 1 : 0);
 const damageVs = (def: UnitDef, target: UnitDef): number => (target.armor === 'light' ? def.dmgVsLight : def.dmgVsArmored);
+const dist2 = (a: { x: number; z: number }, x: number, z: number): number => (a.x - x) * (a.x - x) + (a.z - z) * (a.z - z);
 
 /** Ally (not self) in heal range with the lowest hp/maxHp below 1; ties → lower id. */
 function mostWoundedAlly(index: SpatialIndex, content: Content, u: Unit, range: number): Unit | null {
   let best: Unit | null = null;
-  for (const a of unitsWithin(index, u.side, u.x, range + 16)) {
+  for (const a of unitsWithinCircle(index, u.side, u.x, u.z, range + 16)) {
     if (a === u || a.hp >= a.maxHp || a.hp <= 0) continue;
-    if (Math.abs(a.x - u.x) > range + content.units[a.defId]!.radius) continue;
+    const reach = range + content.units[a.defId]!.radius;
+    if (dist2(a, u.x, u.z) > reach * reach) continue;
     if (!best) { best = a; continue; }
     const lhs = a.hp * best.maxHp, rhs = best.hp * a.maxHp; // compare ratios without division
     if (lhs < rhs || (lhs === rhs && a.id < best.id)) best = a;
@@ -29,17 +33,25 @@ function mostWoundedAlly(index: SpatialIndex, content: Content, u: Unit, range: 
   return best;
 }
 
-function moveToward(u: Unit, def: UnitDef, targetX: number, stopDist: number): void {
-  const gap = Math.abs(targetX - u.x) - stopDist;
-  if (gap <= 0) return;
-  const d = Math.min(def.speed / 30, gap);
-  u.x += targetX > u.x ? d : -d;
+/** Steps up to speed/30 toward (tx, tz), stopping stopDist short; never past the stance limit (fwd units). */
+function moveToward(content: Content, u: Unit, def: UnitDef, tx: number, tz: number, stopDist: number, limit: number): void {
+  const dx = tx - u.x, dz = tz - u.z;
+  const d = Math.sqrt(dx * dx + dz * dz);
+  const gap = d - stopDist;
+  if (gap <= 0 || d === 0) return;
+  const step = Math.min(def.speed / 30, gap);
+  let x = u.x + (dx / d) * step;
+  if (limit !== Infinity && fwd(content, u.side, x) > limit) x = u.side === 0 ? limit : content.rules.laneLength - limit;
+  u.x = x;
+  const maxZ = (step * content.rules.lateralSteerPct) / 100;
+  u.z += Math.max(-maxZ, Math.min(maxZ, (dz / d) * step));
 }
 
 /**
  * One tick of combat, in spec order: store prev → index → target → act (+ base, move) →
- * apply this tick's instant hits and heals simultaneously → projectiles → deaths.
+ * apply this tick's instant hits and heals simultaneously → projectiles → deaths → separation.
  * Instant damage is collected and applied after every unit has acted, so array order gives no side an edge.
+ * Distances are 2D (x along the lane, z across it); the bases are walls, so base range uses |dx| only.
  */
 export function runCombat(state: BattleState, content: Content, events: SimEvent[]): void {
   const { rules } = content;
@@ -52,6 +64,8 @@ export function runCombat(state: BattleState, content: Content, events: SimEvent
   const index = buildIndex(state.units);
   const byId = new Map<number, Unit>();
   for (const u of state.units) byId.set(u.id, u);
+  const limits = [stanceLimit(state, content, 0), stanceLimit(state, content, 1)] as const;
+  const sight2 = rules.sightRange * rules.sightRange;
 
   const hits: Hit[] = [];
   const heals: { target: Unit; heal: number }[] = [];
@@ -60,25 +74,47 @@ export function runCombat(state: BattleState, content: Content, events: SimEvent
 
   for (const u of state.units) {
     const def = content.units[u.defId]!;
+    const p = state.players[u.side];
+    const limit = limits[u.side];
+    if (u.cooldown > 0) u.cooldown--;
 
-    // 3. Target
+    // Out past the stance line (fall back, or a hold line behind it): retreat without fighting.
+    if (fwd(content, u.side, u.x) > limit) {
+      u.targetId = -1;
+      moveToward(content, u, def, p.lineX, u.z, 0, Infinity);
+      continue;
+    }
+
+    // Siege: at the enemy wall, hit the wall.
+    const enemyFront = baseFront(content, enemyOf(u.side));
+    if (rules.siegePriority && def.heal === 0 && Math.abs(enemyFront - u.x) <= def.range) {
+      u.targetId = -1;
+      if (u.cooldown > 0) continue;
+      u.cooldown = def.cooldownTicks;
+      events.push({ type: 'attack', attackerId: u.id, targetId: -1 });
+      baseHits.push({ side: enemyOf(u.side), amount: roll(def.dmgVsArmored) });
+      continue;
+    }
+
+    // 3. Target: only enemies that can be hit from inside the stance zone.
+    const inZone = (e: Unit): boolean =>
+      limit === Infinity || fwd(content, u.side, e.x) - def.range - content.units[e.defId]!.radius <= limit;
     let target: Unit | null = null;
     if (def.heal > 0) target = mostWoundedAlly(index, content, u, def.range);
     if (!target) {
       const cur = byId.get(u.targetId);
-      target = cur && cur.side !== u.side && cur.hp > 0 && Math.abs(cur.x - u.x) <= rules.sightRange
+      target = cur && cur.side !== u.side && cur.hp > 0 && dist2(cur, u.x, u.z) <= sight2 && inZone(cur)
         ? cur
-        : nearestEnemy(index, u, rules.sightRange);
+        : nearestEnemy2D(index, u, rules.sightRange, inZone, rules.targetDepthWeight);
     }
     u.targetId = target ? target.id : -1;
 
     // 4–6. Act, base, move
-    if (u.cooldown > 0) u.cooldown--;
     if (target) {
       const tDef = content.units[target.defId]!;
       const reach = def.range + tDef.radius;
-      const dx = Math.abs(target.x - u.x);
-      if (dx > reach) { moveToward(u, def, target.x, reach); continue; }
+      const d2 = dist2(target, u.x, u.z);
+      if (d2 > reach * reach) { moveToward(content, u, def, target.x, target.z, reach, limit); continue; }
       if (u.cooldown > 0) continue;
       u.cooldown = def.cooldownTicks;
       if (target.side === u.side) { heals.push({ target, heal: def.heal }); continue; }
@@ -86,13 +122,13 @@ export function runCombat(state: BattleState, content: Content, events: SimEvent
       if (def.projectileSpeed > 0) {
         const p = {
           id: state.nextId++, side: u.side, ownerId: u.id, ownerDefId: def.id, targetId: target.id,
-          fromX: u.x, toX: target.x, z: target.z,
-          fireTick: state.tick, impactTick: state.tick + Math.ceil((dx * 30) / def.projectileSpeed),
+          fromX: u.x, toX: target.x, fromZ: u.z, toZ: target.z,
+          fireTick: state.tick, impactTick: state.tick + Math.ceil((Math.sqrt(d2) * 30) / def.projectileSpeed),
         };
         state.projectiles.push(p);
         events.push({ type: 'projectile', projectileId: p.id });
       } else if (def.aoeRadius > 0) {
-        for (const e of unitsWithin(index, target.side, target.x, def.aoeRadius)) {
+        for (const e of unitsWithinCircle(index, target.side, target.x, target.z, def.aoeRadius)) {
           hits.push({ target: e, amount: roll(damageVs(def, content.units[e.defId]!)), attackerId: u.id });
         }
       } else {
@@ -100,11 +136,16 @@ export function runCombat(state: BattleState, content: Content, events: SimEvent
       }
     } else {
       const bf = baseFront(content, enemyOf(u.side));
-      if (Math.abs(bf - u.x) > def.range) { moveToward(u, def, bf, def.range); continue; }
-      if (u.cooldown > 0) continue;
-      u.cooldown = def.cooldownTicks;
-      events.push({ type: 'attack', attackerId: u.id, targetId: -1 });
-      baseHits.push({ side: enemyOf(u.side), amount: roll(def.dmgVsArmored) });
+      if (Math.abs(bf - u.x) <= def.range) {
+        if (u.cooldown > 0) continue;
+        u.cooldown = def.cooldownTicks;
+        events.push({ type: 'attack', attackerId: u.id, targetId: -1 });
+        baseHits.push({ side: enemyOf(u.side), amount: roll(def.dmgVsArmored) });
+      } else if (limit === Infinity) {
+        moveToward(content, u, def, bf, u.z, def.range, limit);
+      } else {
+        moveToward(content, u, def, p.lineX, u.z, 0, limit); // form up on the stance line
+      }
     }
   }
 
@@ -154,9 +195,10 @@ export function runCombat(state: BattleState, content: Content, events: SimEvent
     const target = byId.get(p.targetId);
     const alive = target !== undefined && target.hp > 0;
     if (def.aoeRadius > 0) {
-      const center = alive ? target.x : p.toX;
+      const cx = alive ? target.x : p.toX, cz = alive ? target.z : p.toZ;
+      const r2 = def.aoeRadius * def.aoeRadius;
       for (const e of state.units) {
-        if (e.side === p.side || e.hp <= 0 || Math.abs(e.x - center) > def.aoeRadius) continue;
+        if (e.side === p.side || e.hp <= 0 || dist2(e, cx, cz) > r2) continue;
         applyHit({ target: e, amount: roll(damageVs(def, content.units[e.defId]!)), attackerId: p.ownerId });
       }
     } else if (alive) {
@@ -181,4 +223,7 @@ export function runCombat(state: BattleState, content: Content, events: SimEvent
     state.units = state.units.filter((u) => !dead.has(u.id));
     for (const u of state.units) if (dead.has(u.targetId)) u.targetId = -1;
   }
+
+  // 9. Separation: living units push each other apart (bodies take up room).
+  separate(state.units, content);
 }
