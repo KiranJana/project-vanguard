@@ -30,7 +30,7 @@ export interface Unit {
 }
 
 export interface Projectile {
-  id: number; side: Side; ownerDefId: string; targetId: number;
+  id: number; side: Side; ownerId: number; ownerDefId: string; targetId: number;
   fromX: number; toX: number; z: number; fireTick: number; impactTick: number;
 }
 

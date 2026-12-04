@@ -1,0 +1,164 @@
+import { expect, test } from 'vitest';
+import { loadContent } from '@vanguard/content';
+import { buildIndex, createBattle, nearestEnemy, spawnUnit, step, type BattleState, type SimEvent, type Unit } from '../src/index';
+
+const c = loadContent();
+const fresh = (): BattleState => { const s = createBattle(c, 1); s.waveCountdown = 1e9; return s; };
+const run = (s: BattleState, n: number): SimEvent[] => { const all: SimEvent[] = []; for (let i = 0; i < n; i++) all.push(...step(s, c, [])); return all; };
+
+/** Attacker (side 0) next to a passive defender (side 1); ticks until the defender dies. */
+function ticksToKill(attacker: string, defender: string): number {
+  const s = fresh();
+  spawnUnit(s, c, 0, attacker, 500, 0);
+  const d = spawnUnit(s, c, 1, defender, 510, 0);
+  for (let t = 1; t < 5000; t++) {
+    d.cooldown = 999; // passive
+    step(s, c, []);
+    if (!s.units.includes(d)) return t;
+  }
+  throw new Error('never died');
+}
+
+test('nearestEnemy picks smallest |dx|, ties to the lower id, respects maxDx', () => {
+  const s = fresh();
+  const me = spawnUnit(s, c, 0, 'levy', 500, 0);
+  const a = spawnUnit(s, c, 1, 'levy', 520, 0);
+  const b = spawnUnit(s, c, 1, 'levy', 480, 0);
+  spawnUnit(s, c, 1, 'levy', 700, 0);
+  const idx = buildIndex(s.units);
+  expect(idx.bySide[1].map((u) => u.x)).toEqual([480, 520, 700]);
+  expect(nearestEnemy(idx, me, 220)!.id).toBe(a.id); // a (lower id) ties with b at dx 20
+  expect(nearestEnemy(idx, me, 10)).toBeNull();
+  expect(b.id).toBeGreaterThan(a.id);
+});
+
+test('counters work: duelist beats levy faster than halberdier does', () => {
+  expect(ticksToKill('duelist', 'levy')).toBeLessThan(ticksToKill('halberdier', 'levy'));
+  expect(ticksToKill('halberdier', 'shieldbearer')).toBeLessThan(ticksToKill('duelist', 'shieldbearer'));
+});
+
+test('melee damage uses the armor column: duelist hits a levy for 22, a shieldbearer for 6', () => {
+  const s = fresh();
+  spawnUnit(s, c, 0, 'duelist', 500, 0); const l = spawnUnit(s, c, 1, 'levy', 510, 0); l.cooldown = 999;
+  expect(run(s, 1)).toContainEqual({ type: 'hit', targetId: l.id, amount: 22 });
+  const s2 = fresh();
+  spawnUnit(s2, c, 0, 'duelist', 500, 0); const sb = spawnUnit(s2, c, 1, 'shieldbearer', 510, 0); sb.cooldown = 999;
+  expect(step(s2, c, [])).toContainEqual({ type: 'hit', targetId: sb.id, amount: 6 });
+});
+
+test('bowman fires a projectile that lands after its flight time', () => {
+  const s = fresh();
+  spawnUnit(s, c, 0, 'bowman', 500, 0); const l = spawnUnit(s, c, 1, 'levy', 600, 0); l.cooldown = 999;
+  const first = step(s, c, []);
+  expect(first.some((e) => e.type === 'projectile')).toBe(true);
+  expect(s.projectiles[0]!.impactTick).toBe(10); // ceil(dx * 30 / speed) = ceil(100 * 30 / 300)
+  const later = run(s, 12);
+  expect(later).toContainEqual({ type: 'hit', targetId: l.id, amount: 9 });
+});
+
+test('projectile fizzles if its target dies first', () => {
+  const s = fresh();
+  spawnUnit(s, c, 0, 'bowman', 500, 0); const l = spawnUnit(s, c, 1, 'levy', 600, 0);
+  step(s, c, []);
+  expect(s.projectiles).toHaveLength(1);
+  s.units.splice(s.units.indexOf(l), 1);
+  expect(run(s, 12).filter((e) => e.type === 'hit')).toEqual([]);
+  expect(s.projectiles).toHaveLength(0);
+});
+
+test('battlemage AoE hits every levy within 40', () => {
+  const s = fresh();
+  spawnUnit(s, c, 0, 'battlemage', 500, 0);
+  const levies = [640, 645, 650, 660, 670].map((x, i) => spawnUnit(s, c, 1, 'levy', x, [-24, -12, 0, 12, 24][i]!));
+  const ev = run(s, 25);
+  const hits = ev.filter((e): e is Extract<SimEvent, { type: 'hit' }> => e.type === 'hit');
+  expect(hits.map((h) => h.targetId).sort()).toEqual(levies.map((l) => l.id).sort());
+  expect(hits.every((h) => h.amount === 18)).toBe(true);
+});
+
+test('cleric heals the most-wounded ally in range, capped at max hp', () => {
+  const s = fresh();
+  spawnUnit(s, c, 0, 'cleric', 500, 0);
+  const lv = spawnUnit(s, c, 0, 'levy', 520, 0); lv.hp = 40;          // 50%
+  const sb = spawnUnit(s, c, 0, 'shieldbearer', 530, 0); sb.hp = 100; // 38%
+  expect(step(s, c, [])).toContainEqual({ type: 'heal', targetId: sb.id, amount: 18 });
+  expect(sb.hp).toBe(118);
+
+  const s2 = fresh();
+  spawnUnit(s2, c, 0, 'cleric', 500, 0);
+  const lv2 = spawnUnit(s2, c, 0, 'levy', 520, 0); lv2.hp = 75;
+  expect(step(s2, c, [])).toContainEqual({ type: 'heal', targetId: lv2.id, amount: 5 });
+  expect(lv2.hp).toBe(80);
+  expect(lv.hp).toBe(40);
+});
+
+test('unopposed levy walks to the enemy base and damages it', () => {
+  const s = fresh();
+  const lv = spawnUnit(s, c, 0, 'levy', 800, 0);
+  const ev = run(s, 400);
+  expect(ev).toContainEqual({ type: 'baseHit', side: 1, amount: 4 });
+  expect(lv.x).toBeGreaterThanOrEqual(960 - 12);
+  expect(lv.x).toBeLessThanOrEqual(960);
+  expect(s.players[1].baseHp).toBeLessThan(3000);
+});
+
+test('movement speed is speed/30 per tick and prevX tracks the previous tick', () => {
+  const s = fresh();
+  const lv = spawnUnit(s, c, 0, 'levy', 100, 0);
+  step(s, c, []);
+  expect(lv.x).toBeCloseTo(100 + 32 / 30, 10);
+  expect(lv.prevX).toBe(100);
+});
+
+test('base at 0 hp ends the game; further steps are no-ops', () => {
+  const s = fresh();
+  s.players[1].baseHp = 4;
+  spawnUnit(s, c, 0, 'levy', 955, 0);
+  const ev = step(s, c, []);
+  expect(ev).toContainEqual({ type: 'gameOver', winner: 0 });
+  expect(s.winner).toBe(0);
+  const tick = s.tick;
+  expect(step(s, c, [{ type: 'queue', side: 0, unitId: 'levy' }])).toEqual([{ type: 'rejected', side: 0, reason: 'game-over' }]);
+  expect(s.tick).toBe(tick);
+});
+
+test('time limit: higher base hp wins; equal = draw', () => {
+  const s = fresh(); s.tick = c.rules.timeLimitTicks - 1; s.players[1].baseHp = 2999;
+  expect(step(s, c, [])).toContainEqual({ type: 'gameOver', winner: 0 });
+  const d = fresh(); d.tick = c.rules.timeLimitTicks - 1;
+  step(d, c, []);
+  expect(d.winner).toBe('draw');
+});
+
+test('deaths free supply and credit the killer', () => {
+  const s = fresh();
+  s.players[1].supplyUsed = 1;
+  const k = spawnUnit(s, c, 0, 'knight', 500, 0);
+  const l = spawnUnit(s, c, 1, 'levy', 510, 0); l.hp = 1;
+  const ev = step(s, c, []);
+  expect(ev).toContainEqual({ type: 'death', unitId: l.id, side: 1, defId: 'levy', x: 510, z: 0 });
+  expect(s.players[1].supplyUsed).toBe(0);
+  expect(k.kills).toBe(1);
+});
+
+test('combat is side-symmetric: mirrored duel ends in a mutual kill', () => {
+  const s = fresh();
+  spawnUnit(s, c, 0, 'duelist', 495, 0); spawnUnit(s, c, 1, 'duelist', 505, 0);
+  run(s, 400);
+  expect(s.units).toHaveLength(0);
+});
+
+test('mass AoE wipe leaves no survivor pointing at a dead target', () => { // Review Focus #3
+  const s = fresh();
+  const duelists = [0, 1, 2].map((i) => spawnUnit(s, c, 0, 'duelist', 590, [-12, 0, 12][i]!));
+  spawnUnit(s, c, 0, 'juggernaut', 590, 0);
+  const levies: Unit[] = [];
+  for (let i = 0; i < 30; i++) { const l = spawnUnit(s, c, 1, 'levy', 600 + (i % 10), [-24, -12, 0, 12, 24][i % 5]!); l.hp = 1; l.cooldown = 999; levies.push(l); } // passive levies: only the wipe matters here
+  const ev = step(s, c, []);
+  expect(ev.filter((e) => e.type === 'death')).toHaveLength(30);
+  const ok = () => s.units.every((u) => u.targetId === -1 || s.units.some((o) => o.id === u.targetId && o.hp > 0));
+  expect(ok()).toBe(true);
+  expect(() => step(s, c, [])).not.toThrow();
+  expect(ok()).toBe(true);
+  expect(duelists.every((d) => d.hp > 0)).toBe(true);
+});
