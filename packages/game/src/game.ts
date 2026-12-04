@@ -1,8 +1,21 @@
 import { AI_PRESETS, type BattleState, type Command, type Content, type Difficulty, type SimEvent } from '@vanguard/sim';
+import type { Visuals } from '@vanguard/content';
 import { createScene, type SceneHandle } from './render/scene';
 import { CameraRig } from './render/camera';
+import { worldX } from './render/coords';
+import type { UnitAssets } from './render/kaykit';
 import { BattleView } from './render/view';
 import { Battle, type Speed } from './loop';
+
+/** Sim x of the front line: midway between the two armies' leading units (or the lone army's lead). */
+export function frontLine(state: BattleState, laneLength: number): number {
+  let a = -Infinity, b = Infinity;
+  for (const u of state.units) { if (u.side === 0) a = Math.max(a, u.x); else b = Math.min(b, u.x); }
+  if (a === -Infinity && b === Infinity) return laneLength / 2;
+  if (a === -Infinity) return b;
+  if (b === Infinity) return a;
+  return (a + b) / 2;
+}
 
 export const MAX_PIXEL_RATIO = 1.5;
 
@@ -18,7 +31,7 @@ export class Game {
   readonly gfx: SceneHandle;
   readonly rig: CameraRig;
   battle: Battle | null = null;
-  view: BattleView | null = null;
+  readonly view: BattleView;
   difficulty: Difficulty = 'normal';
   /** True while the menu's attract-mode battle (AI vs AI) runs behind the menu. */
   demo = false;
@@ -27,9 +40,10 @@ export class Game {
   private time = 0;
   private readonly ac = new AbortController();
 
-  constructor(private readonly canvas: HTMLCanvasElement, readonly content: Content) {
+  constructor(private readonly canvas: HTMLCanvasElement, readonly content: Content, readonly visuals: Visuals, readonly assets: UnitAssets) {
     this.gfx = createScene(canvas);
     this.rig = new CameraRig(this.gfx.camera, canvas);
+    this.view = new BattleView(this.gfx.scene, content, visuals, assets, this.gfx.castles);
     this.resize();
     const opts = { signal: this.ac.signal };
     window.addEventListener('resize', () => this.resize(), opts);
@@ -46,9 +60,10 @@ export class Game {
     this.stop();
     this.difficulty = difficulty;
     this.battle = new Battle(this.content, seed, AI_PRESETS[difficulty]);
-    this.view = new BattleView(this.gfx.scene, this.content);
+    this.view.reset();
     this.demo = false;
     this.rig.reset();
+    this.rig.following = true; // glide in from the full view to the front line
     return this.battle;
   }
 
@@ -57,15 +72,15 @@ export class Game {
     this.stop();
     this.battle = new Battle(this.content, (Math.random() * 0x7fffffff) | 0, AI_PRESETS.normal, AI_PRESETS.hard);
     this.battle.speed = 2;
-    this.view = new BattleView(this.gfx.scene, this.content);
+    this.view.reset();
     this.demo = true;
     this.rig.reset();
+    this.rig.following = true;
   }
 
   stop(): void {
-    this.view?.dispose();
     this.battle?.dispose();
-    this.view = null;
+    this.view.reset();
     this.battle = null;
     this.demo = false;
   }
@@ -88,17 +103,21 @@ export class Game {
     if (this.ac.signal.aborted) return;
     const dtMs = this.last ? Math.min(250, now - this.last) : 0;
     this.last = now;
-    this.time += dtMs / 1000;
-    if (this.battle && this.view) {
+    const dt = dtMs / 1000;
+    this.time += dt;
+    this.gfx.time.value = this.time;
+    if (this.battle) {
       const events = this.battle.update(dtMs);
       if (events.length) this.view.onEvents(events, this.battle.state);
-      this.view.render(this.battle.state, this.battle.alpha, this.battle.paused ? 0 : dtMs / 1000, this.time);
+      const animDt = this.battle.paused || this.battle.state.winner !== null ? 0 : dt * this.battle.speed;
+      this.view.render(this.battle.state, this.battle.alpha, animDt, dt, this.gfx.camera);
+      this.rig.setFront(worldX(frontLine(this.battle.state, this.content.rules.laneLength), this.content.rules.laneLength));
+      if (this.view.fx.shake > 0) { this.rig.shake(this.view.fx.shake); this.view.fx.shake = 0; }
       if (this.demo) {
-        this.rig.targetX = Math.sin(this.time * 0.05) * 12;
-        this.rig.apply();
         if (this.battle.state.winner !== null) this.startDemo();
       } else this.listener.frame?.(this.battle, events);
     }
+    this.rig.update(dt);
     this.gfx.renderer.render(this.gfx.scene, this.gfx.camera);
     requestAnimationFrame(this.frame);
   };
@@ -106,6 +125,7 @@ export class Game {
   dispose(): void {
     this.ac.abort();
     this.stop();
+    this.view.dispose();
     this.rig.dispose();
     this.gfx.dispose();
   }

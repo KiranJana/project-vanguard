@@ -1,0 +1,247 @@
+{
+  "assetRoot": "assets/kaykit/",
+  "units": {
+    "levy": {
+      "model": "adventurers/Barbarian.glb",
+      "parts": [
+        "Barbarian_ArmLeft",
+        "Barbarian_ArmRight",
+        "Barbarian_Body",
+        "Barbarian_Head",
+        "Barbarian_LegLeft",
+        "Barbarian_LegRight",
+        "1H_Axe"
+      ],
+      "team": [
+        "Barbarian_Cape"
+      ],
+      "scale": 1.0,
+      "clips": {
+        "idle": "Idle",
+        "move": "Running_A",
+        "hit": "Hit_A",
+        "death": "Death_A",
+        "attack": "1H_Melee_Attack_Chop"
+      }
+    },
+    "bowman": {
+      "model": "adventurers/Rogue_Hooded.glb",
+      "parts": [
+        "Rogue_ArmLeft",
+        "Rogue_ArmRight",
+        "Rogue_Body",
+        "Rogue_Head_Hooded",
+        "Rogue_LegLeft",
+        "Rogue_LegRight",
+        "1H_Crossbow"
+      ],
+      "team": [
+        "Rogue_Cape"
+      ],
+      "scale": 1.0,
+      "clips": {
+        "idle": "1H_Ranged_Aiming",
+        "move": "Running_A",
+        "hit": "Hit_A",
+        "death": "Death_A",
+        "attack": "1H_Ranged_Shoot"
+      },
+      "projectile": "arrow"
+    },
+    "shieldbearer": {
+      "model": "adventurers/Knight.glb",
+      "parts": [
+        "Knight_ArmLeft",
+        "Knight_ArmRight",
+        "Knight_Body",
+        "Knight_Head",
+        "Knight_LegLeft",
+        "Knight_LegRight",
+        "1H_Sword",
+        "Knight_Helmet"
+      ],
+      "team": [
+        "Knight_Cape",
+        "Rectangle_Shield"
+      ],
+      "scale": 1.1,
+      "clips": {
+        "idle": "Blocking",
+        "move": "Walking_A",
+        "hit": "Hit_A",
+        "death": "Death_A",
+        "attack": "1H_Melee_Attack_Stab"
+      }
+    },
+    "duelist": {
+      "model": "adventurers/Rogue.glb",
+      "parts": [
+        "Rogue_ArmLeft",
+        "Rogue_ArmRight",
+        "Rogue_Body",
+        "Rogue_Head",
+        "Rogue_LegLeft",
+        "Rogue_LegRight",
+        "Knife",
+        "Knife_Offhand"
+      ],
+      "team": [
+        "Rogue_Cape"
+      ],
+      "scale": 1.0,
+      "clips": {
+        "idle": "Idle",
+        "move": "Running_B",
+        "hit": "Hit_A",
+        "death": "Death_A",
+        "attack": "Dualwield_Melee_Attack_Slice"
+      }
+    },
+    "halberdier": {
+      "model": "adventurers/Barbarian.glb",
+      "parts": [
+        "Barbarian_ArmLeft",
+        "Barbarian_ArmRight",
+        "Barbarian_Body",
+        "Barbarian_Head",
+        "Barbarian_LegLeft",
+        "Barbarian_LegRight",
+        "2H_Axe"
+      ],
+      "team": [
+        "Barbarian_Cape",
+        "Barbarian_Hat"
+      ],
+      "scale": 1.05,
+      "clips": {
+        "idle": "2H_Melee_Idle",
+        "move": "Running_A",
+        "hit": "Hit_A",
+        "death": "Death_A",
+        "attack": "2H_Melee_Attack_Chop"
+      }
+    },
+    "crossbowman": {
+      "model": "adventurers/Rogue.glb",
+      "parts": [
+        "Rogue_ArmLeft",
+        "Rogue_ArmRight",
+        "Rogue_Body",
+        "Rogue_Head",
+        "Rogue_LegLeft",
+        "Rogue_LegRight",
+        "2H_Crossbow"
+      ],
+      "team": [
+        "Rogue_Cape"
+      ],
+      "scale": 1.0,
+      "clips": {
+        "idle": "2H_Ranged_Aiming",
+        "move": "Running_A",
+        "hit": "Hit_A",
+        "death": "Death_A",
+        "attack": "2H_Ranged_Shoot"
+      },
+      "projectile": "bolt"
+    },
+    "battlemage": {
+      "model": "adventurers/Mage.glb",
+      "parts": [
+        "Mage_ArmLeft",
+        "Mage_ArmRight",
+        "Mage_Body",
+        "Mage_Head",
+        "Mage_LegLeft",
+        "Mage_LegRight",
+        "2H_Staff"
+      ],
+      "team": [
+        "Mage_Cape",
+        "Mage_Hat"
+      ],
+      "scale": 1.0,
+      "clips": {
+        "idle": "Idle",
+        "move": "Running_A",
+        "hit": "Hit_A",
+        "death": "Death_A",
+        "attack": "Spellcast_Shoot"
+      },
+      "projectile": "orb"
+    },
+    "cleric": {
+      "model": "adventurers/Mage.glb",
+      "parts": [
+        "Mage_ArmLeft",
+        "Mage_ArmRight",
+        "Mage_Body",
+        "Mage_Head",
+        "Mage_LegLeft",
+        "Mage_LegRight",
+        "Spellbook_open",
+        "1H_Wand"
+      ],
+      "team": [
+        "Mage_Cape"
+      ],
+      "scale": 0.95,
+      "clips": {
+        "idle": "Idle",
+        "move": "Walking_A",
+        "hit": "Hit_A",
+        "death": "Death_A",
+        "attack": "Spellcast_Raise"
+      }
+    },
+    "knight": {
+      "model": "adventurers/Knight.glb",
+      "parts": [
+        "Knight_ArmLeft",
+        "Knight_ArmRight",
+        "Knight_Body",
+        "Knight_Head",
+        "Knight_LegLeft",
+        "Knight_LegRight",
+        "1H_Sword",
+        "Knight_Helmet"
+      ],
+      "team": [
+        "Knight_Cape",
+        "Badge_Shield"
+      ],
+      "scale": 1.15,
+      "clips": {
+        "idle": "Idle",
+        "move": "Running_A",
+        "hit": "Hit_A",
+        "death": "Death_A",
+        "attack": "1H_Melee_Attack_Slice_Diagonal"
+      }
+    },
+    "juggernaut": {
+      "model": "adventurers/Knight.glb",
+      "parts": [
+        "Knight_ArmLeft",
+        "Knight_ArmRight",
+        "Knight_Body",
+        "Knight_Head",
+        "Knight_LegLeft",
+        "Knight_LegRight",
+        "2H_Sword",
+        "Knight_Helmet"
+      ],
+      "team": [
+        "Knight_Cape"
+      ],
+      "scale": 1.7,
+      "clips": {
+        "idle": "2H_Melee_Idle",
+        "move": "Walking_A",
+        "hit": "Hit_A",
+        "death": "Death_B",
+        "attack": "2H_Melee_Attack_Spin"
+      }
+    }
+  }
+}

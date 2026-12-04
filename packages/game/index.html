@@ -7,11 +7,13 @@
     <style>
       html, body { margin: 0; height: 100%; background: #1b1d23; overflow: hidden; }
       #game { display: block; width: 100vw; height: 100vh; }
+      #boot { position: fixed; inset: 0; display: grid; place-items: center; color: #f3ead2; font: 600 18px/1.4 Georgia, serif; letter-spacing: 0.3em; text-transform: uppercase; }
     </style>
   </head>
   <body>
     <canvas id="game"></canvas>
     <div id="ui"></div>
+    <div id="boot" role="status">Mustering the armies…</div>
     <script type="module" src="./src/main.tsx"></script>
   </body>
 </html>

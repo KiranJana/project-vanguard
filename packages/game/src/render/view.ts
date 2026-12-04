@@ -1,44 +1,38 @@
-import * as THREE from 'three';
+import type * as THREE from 'three';
+import type { Visuals } from '@vanguard/content';
 import type { BattleState, Content, SimEvent } from '@vanguard/sim';
+import type { Castle } from './world/castle';
+import type { UnitAssets } from './kaykit';
 import { UnitRenderer } from './units';
-import { ProjectileRenderer } from './projectiles';
+import { Effects } from './fx/effects';
 
-/** Owns every GPU resource of one battle (the Battle class is sim-only). Dispose on rematch / main menu. */
+/**
+ * The battle's 3D projection: animated armies plus effects. Created once per Game and reset between battles,
+ * so its GPU buffers are allocated a single time (no growth across rematches).
+ */
 export class BattleView {
   readonly units: UnitRenderer;
-  readonly projectiles: ProjectileRenderer;
-  private readonly baseFlash = [0, 0];
-  private readonly baseMats: (THREE.MeshStandardMaterial | undefined)[];
+  readonly fx: Effects;
 
-  constructor(private readonly scene: THREE.Scene, content: Content) {
-    this.units = new UnitRenderer(scene, content);
-    this.projectiles = new ProjectileRenderer(scene, content);
-    this.baseMats = [0, 1].map((s) => (scene.getObjectByName(`base-${s}`) as THREE.Mesh | undefined)?.material as THREE.MeshStandardMaterial | undefined);
+  constructor(scene: THREE.Scene, content: Content, visuals: Visuals, assets: UnitAssets, castles: [Castle, Castle]) {
+    this.units = new UnitRenderer(scene, content, assets);
+    this.fx = new Effects(scene, content, visuals, castles);
   }
+
+  reset(): void { this.units.reset(); this.fx.reset(); }
 
   onEvents(events: readonly SimEvent[], state: BattleState): void {
     this.units.onEvents(events, state);
-    this.projectiles.onEvents(events, state);
-    for (const e of events) if (e.type === 'baseHit') this.baseFlash[e.side] = 0.15;
+    this.fx.onEvents(events, state);
   }
 
-  render(state: BattleState, alpha: number, dtSec: number, timeSec: number): void {
-    this.units.update(state, alpha, dtSec, timeSec);
-    this.projectiles.update(state, alpha, dtSec);
-    for (const s of [0, 1] as const) {
-      const mat = this.baseMats[s];
-      if (!mat) continue;
-      this.baseFlash[s] = Math.max(0, this.baseFlash[s]! - dtSec);
-      mat.emissive.setRGB(this.baseFlash[s]! * 5, this.baseFlash[s]! * 2, 0);
-    }
+  /** `animDt` follows battle speed (0 while paused); `realDt` is wall-clock (UI-ish effects keep moving). */
+  render(state: BattleState, alpha: number, animDt: number, realDt: number, camera: THREE.Camera): void {
+    this.units.update(state, alpha, animDt);
+    this.fx.update(state, alpha, animDt, realDt, camera);
   }
 
   get drawnUnits(): number { return this.units.drawn; }
 
-  dispose(): void {
-    this.units.dispose();
-    this.projectiles.dispose();
-    for (const m of this.baseMats) m?.emissive.setRGB(0, 0, 0);
-    void this.scene;
-  }
+  dispose(): void { this.units.dispose(); this.fx.dispose(); }
 }
