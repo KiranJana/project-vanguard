@@ -39,24 +39,34 @@ export function stanceCommand(profile: CounterProfile, view: PlayerView, content
 const dpsVs = (d: UnitDef, armor: 'light' | 'armored'): number =>
   ((armor === 'light' ? d.dmgVsLight : d.dmgVsArmored) * 30) / d.cooldownTicks;
 
-/** Expected enemies hit per attack: same-side units bunch along the lane, so splash scales with enemy count. */
-const aoeTargets = (d: UnitDef, enemyCount: number): number =>
-  d.aoeRadius > 0 ? 1 + (d.aoeRadius / 40) * Math.min(Math.max(enemyCount - 1, 0), 12) * 0.5 : 1;
+/** Most extra targets one splash can expect: melee splash reaches only its own contact zone, ranged lands in the crowd. */
+const AOE_CAP_MELEE = 3, AOE_CAP_RANGED = 6, MELEE_RANGE = 30;
+
+/** Expected enemies hit per attack: same-side units bunch in ranks, so splash scales with enemy count, up to a cap. */
+const aoeTargets = (d: UnitDef, enemyCount: number): number => {
+  if (d.aoeRadius <= 0) return 1;
+  const cap = d.range <= MELEE_RANGE ? AOE_CAP_MELEE : AOE_CAP_RANGED;
+  return 1 + (d.aoeRadius / 40) * 0.5 * Math.min(Math.max(enemyCount - 1, 0), cap);
+};
 
 /**
  * Lanchester-style value for gold against the enemy that is actually on the field:
  * sqrt(effective damage × effective toughness) / cost, where damage follows the enemy's light/armored mix
  * (with splash and a small range bonus) and toughness divides hp by how hard the enemy hits this unit's armor.
+ * The mix is weighted by HP, not head count: one juggernaut is more armor to chew through than ten levies are light.
  */
 export function counterScore(def: UnitDef, view: PlayerView, content: Content): number {
   const total = view.enemyArmor.light + view.enemyArmor.armored;
-  const lr = view.enemyArmor.light / Math.max(1, total);
+  let lightHp = 0, allHp = 0;
   let eVsLight = 0, eVsArmored = 0;
   for (const [id, n] of Object.entries(view.enemy)) {
     const e = content.units[id]!;
+    allHp += n * e.hp;
+    if (e.armor === 'light') lightHp += n * e.hp;
     eVsLight += n * dpsVs(e, 'light') * aoeTargets(e, 6);
     eVsArmored += n * dpsVs(e, 'armored') * aoeTargets(e, 6);
   }
+  const lr = allHp > 0 ? lightHp / allHp : 0.5;
   const avg = (eVsLight + eVsArmored) / 2;
   const vulnerability = avg > 0 ? (def.armor === 'light' ? eVsLight : eVsArmored) / avg : 1;
   const damage = (lr * dpsVs(def, 'light') + (1 - lr) * dpsVs(def, 'armored')) * aoeTargets(def, total) * (1 + def.range / 400)
@@ -65,8 +75,12 @@ export function counterScore(def: UnitDef, view: PlayerView, content: Content): 
   return Math.sqrt(damage * toughness) / def.cost;
 }
 
-/** Seconds of income the bot is willing to wait to afford its top pick instead of settling for the next best. */
-const SAVE_HORIZON_SECONDS = 12;
+/**
+ * Seconds of income the bot is willing to wait to afford its top pick instead of settling for the next best. Not cut
+ * at the wave horn, so it can save across a wave for a big unit, unless it is outnumbered: then it buys what reaches
+ * the next wave.
+ */
+export const SAVE_HORIZON_SECONDS = 10;
 
 export function counterBot(profile: CounterProfile): Controller {
   return {
@@ -108,7 +122,10 @@ function shopFor(profile: CounterProfile, view: PlayerView, content: Content, rn
   }
 
   const reserve = Math.floor(view.gold * profile.reserveFraction);
-  const saveBudget = view.gold + (view.incomeTenths / 10) * SAVE_HORIZON_SECONDS;
+  const outnumbered = armyValue(view.own, content) < armyValue(view.enemy, content);
+  const horizonTicks = outnumbered ? Math.min(view.waveCountdown, SAVE_HORIZON_SECONDS * content.rules.tickHz) : SAVE_HORIZON_SECONDS * content.rules.tickHz;
+  const incomePerTick = view.incomeTenths / 10 / content.rules.incomeIntervalTicks;
+  const saveBudget = view.gold + incomePerTick * horizonTicks;
   const noisy = defs.map((d) => ({ d, s: counterScore(d, view, content) * (1 + profile.randomness * (rng() * 2 - 1)) }))
     .sort((a, b) => b.s - a.s || (a.d.id < b.d.id ? -1 : 1));
   for (;;) {

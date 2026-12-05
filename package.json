@@ -10,7 +10,7 @@
   },
   "scripts": {
     "lint": "eslint .",
-    "typecheck": "tsc -p packages/sim && tsc -p packages/sim/tsconfig.test.json && tsc -p packages/content && tsc -p packages/tools && tsc -p packages/game",
+    "typecheck": "tsc -p packages/sim && tsc -p packages/sim/tsconfig.test.json && tsc -p packages/content && tsc -p packages/tools && tsc -p packages/game && tsc -p packages/game/electron --noEmit && tsc -p tsconfig.scripts.json",
     "test": "vitest run",
     "verify": "npm run lint && npm run typecheck && npm run validate:content && npm run test && npm run balance:smoke",
     "e2e": "playwright test",

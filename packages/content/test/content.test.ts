@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { loadContent, parseContent } from '../src/index';
+import { loadContent, parseContent, semanticErrors } from '../src/index';
 import rules from '../data/rules.json' with { type: 'json' };
 import units from '../data/units/iron-empire.json' with { type: 'json' };
 import faction from '../data/factions/iron-empire.json' with { type: 'json' };
@@ -45,4 +45,14 @@ test('content hash is stable and changes when a stat changes', () => {
   expect(a).toBe(b);
   const raw = rawFixture(); raw.units[0].hp += 1;
   expect(parseContent(raw).hash).not.toBe(a);
+});
+
+test('shipped rules pass the semantic checks; each check fires on a broken rule', () => {
+  const c = loadContent();
+  expect(semanticErrors(c)).toEqual([]);
+  const broken = (over: Partial<typeof c.rules>) => semanticErrors({ ...c, rules: { ...c.rules, ...over } }).join('\n');
+  expect(broken({ towerRange: 170 })).toMatch(/towerRange 170 must outrange every unit \(crossbowman/);
+  expect(broken({ towerFalloffStartTicks: 20000 })).toMatch(/towerFalloffStartTicks/);
+  expect(broken({ baseFrontOffset: 650 })).toMatch(/baseFrontOffset/);
+  expect(broken({ baseHalfWidth: 231 })).toMatch(/baseHalfWidth/);
 });

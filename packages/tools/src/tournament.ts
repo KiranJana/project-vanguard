@@ -20,8 +20,11 @@ async function runPool(content: Content, jobs: Job[], workers: number): Promise<
   const out: JobResult[] = new Array(jobs.length);
   await Promise.all(chunks.filter((c) => c.jobs.length).map((ch) => new Promise<void>((resolve, reject) => {
     const w = new Worker(new URL('./worker.ts', import.meta.url), { workerData: { content, jobs: ch.jobs }, execArgv: ['--import', 'tsx'] });
-    w.once('message', (res: JobResult[]) => { res.forEach((r, k) => { out[ch.idx[k]!] = r; }); void w.terminate(); resolve(); });
-    w.once('error', reject);
+    let done = false;
+    w.once('message', (res: JobResult[]) => { done = true; res.forEach((r, k) => { out[ch.idx[k]!] = r; }); void w.terminate(); resolve(); });
+    w.once('error', (e) => { done = true; reject(e); });
+    // A worker that dies without reporting (OOM, process.exit in a job) would otherwise hang the whole tournament.
+    w.once('exit', (code) => { if (!done) reject(new Error(`balance worker exited with code ${code} before reporting`)); });
   })));
   return out;
 }

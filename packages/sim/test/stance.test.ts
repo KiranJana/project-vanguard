@@ -1,5 +1,4 @@
 import { expect, test } from 'vitest';
-import { loadContent } from '@vanguard/content';
 import { planContent } from './fixture';
 import { createBattle, fwd, makeView, NORMAL, rallyX, spawnUnit, stanceCommand, step, type BattleState } from '../src/index';
 
@@ -57,7 +56,7 @@ test('stance after game over is rejected', () => {
 });
 
 test('counter AI falls back when clearly behind and advances when level', () => {
-  const k = loadContent();
+  const k = planContent;
   const v = makeView(createBattle(k, 1), k, 0);
   const behind = { ...v, own: { levy: 2 }, enemy: { knight: 4 } };
   const ahead = { ...v, stance: 'fallback' as const, own: { knight: 4 }, enemy: { levy: 2 } };

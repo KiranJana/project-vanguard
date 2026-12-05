@@ -5,13 +5,30 @@ import { installDebugHook } from './debug';
 import type { Speed } from './loop';
 import { createActions, useGame } from './ui/store';
 import { mountUi } from './ui/App';
-import { loadUnitAssets } from './render/kaykit';
+import { loadUnitAssets, type UnitAssets } from './render/kaykit';
 import { renderPortraits } from './render/portraits';
 
 const content = loadContent();
 const visuals = loadVisuals(content.faction.roster);
 const canvas = document.getElementById('game') as HTMLCanvasElement;
-const assets = await loadUnitAssets(visuals, import.meta.env.BASE_URL);
+/** Shows a startup failure on the boot screen instead of leaving the player on "Mustering the armies…" forever. */
+function bootFailed(e: unknown): never {
+  const boot = document.getElementById('boot');
+  if (boot) {
+    boot.setAttribute('role', 'alert');
+    boot.style.cssText = 'text-transform:none;letter-spacing:normal;font:500 15px/1.5 system-ui,sans-serif;padding:32px;text-align:center;white-space:pre-line';
+    boot.textContent = `The unit models failed to load.\n${(e as Error)?.message ?? String(e)}\n\n`
+      + 'If this is a source checkout, the .glb files may be Git LFS pointers: run `git lfs pull` and rebuild.';
+  }
+  throw e;
+}
+
+let assets: UnitAssets;
+try {
+  assets = await loadUnitAssets(visuals, import.meta.env.BASE_URL);
+} catch (e) {
+  bootFailed(e);
+}
 const game = new Game(canvas, content, visuals, assets);
 const portraits = renderPortraits(game.gfx.renderer, assets);
 const params = new URLSearchParams(window.location.search);
