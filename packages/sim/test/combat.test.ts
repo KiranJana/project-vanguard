@@ -4,6 +4,7 @@ import { buildIndex, createBattle, nearestEnemy, nearestEnemy2D, spawnUnit, step
 
 const c = planContent;
 const fresh = (): BattleState => { const s = createBattle(c, 1); s.waveCountdown = 1e9; return s; };
+const run2 = (s: BattleState, k: typeof c, n: number): void => { for (let i = 0; i < n; i++) step(s, k, []); };
 const run = (s: BattleState, n: number): SimEvent[] => { const all: SimEvent[] = []; for (let i = 0; i < n; i++) all.push(...step(s, c, [])); return all; };
 
 /** Attacker (side 0) next to a passive defender (side 1); ticks until the defender dies. */
@@ -40,10 +41,10 @@ test('counters work: duelist beats levy faster than halberdier does', () => {
 test('melee damage uses the armor column: duelist hits a levy for 22, a shieldbearer for 6', () => {
   const s = fresh();
   spawnUnit(s, c, 0, 'duelist', 500, 0); const l = spawnUnit(s, c, 1, 'levy', 510, 0); l.cooldown = 999;
-  expect(run(s, 1)).toContainEqual({ type: 'hit', targetId: l.id, amount: 22 });
+  expect(run(s, 1)).toContainEqual({ type: 'hit', targetId: l.id, amount: 22, defId: 'levy', x: 510, z: 0 });
   const s2 = fresh();
   spawnUnit(s2, c, 0, 'duelist', 500, 0); const sb = spawnUnit(s2, c, 1, 'shieldbearer', 510, 0); sb.cooldown = 999;
-  expect(step(s2, c, [])).toContainEqual({ type: 'hit', targetId: sb.id, amount: 6 });
+  expect(step(s2, c, [])).toContainEqual(expect.objectContaining({ type: 'hit', targetId: sb.id, amount: 6, defId: 'shieldbearer' }));
 });
 
 test('bowman fires a projectile that lands after its flight time', () => {
@@ -53,7 +54,7 @@ test('bowman fires a projectile that lands after its flight time', () => {
   expect(first.some((e) => e.type === 'projectile')).toBe(true);
   expect(s.projectiles[0]!.impactTick).toBe(10); // ceil(dx * 30 / speed) = ceil(100 * 30 / 300)
   const later = run(s, 12);
-  expect(later).toContainEqual({ type: 'hit', targetId: l.id, amount: 9 });
+  expect(later).toContainEqual(expect.objectContaining({ type: 'hit', targetId: l.id, amount: 9 }));
 });
 
 test('projectile fizzles if its target dies first', () => {
@@ -118,7 +119,7 @@ test('base at 0 hp ends the game; further steps are no-ops', () => {
   expect(ev).toContainEqual({ type: 'gameOver', winner: 0 });
   expect(s.winner).toBe(0);
   const tick = s.tick;
-  expect(step(s, c, [{ type: 'queue', side: 0, unitId: 'levy' }])).toEqual([{ type: 'rejected', side: 0, reason: 'game-over' }]);
+  expect(step(s, c, [{ type: 'queue', side: 0, unitId: 'levy' }])).toEqual([{ type: 'rejected', side: 0, reason: 'game-over', unitId: 'levy' }]);
   expect(s.tick).toBe(tick);
 });
 
@@ -215,19 +216,73 @@ test('lateralSteerPct caps the sideways step while chasing (lines, not a ball)',
   expect(me.x - 500).toBeGreaterThan(0); // still closes along the lane at its normal x rate
 });
 
-test('siegePriority: a unit in range of the enemy wall hits the wall even with enemies near', () => {
-  for (const siegePriority of [true, false]) {
-    const sc = { ...c, rules: { ...c.rules, siegePriority } };
-    const s = createBattle(sc, 1); s.waveCountdown = 1e9;
-    const wall = sc.rules.laneLength - sc.rules.baseFrontOffset;
-    spawnUnit(s, sc, 0, 'levy', wall - 5, 0);
-    const guard = spawnUnit(s, sc, 1, 'shieldbearer', wall - 20, 0);
-    guard.cooldown = 999;
-    const hp0 = s.players[1].baseHp, ghp = guard.hp;
-    for (let t = 0; t < 60; t++) { guard.cooldown = 999; step(s, sc, []); }
-    if (siegePriority) { expect(s.players[1].baseHp).toBeLessThan(hp0); expect(guard.hp).toBe(ghp); }
-    else { expect(s.players[1].baseHp).toBe(hp0); expect(guard.hp).toBeLessThan(ghp); }
-  }
+test('projectile flight is at least one tick: a point-blank shot is still in the air after the tick it was fired', () => {
+  const s = fresh();
+  spawnUnit(s, c, 0, 'bowman', 500, 0); const l = spawnUnit(s, c, 1, 'levy', 500.5, 0); l.cooldown = 999;
+  step(s, c, []);
+  expect(s.projectiles).toHaveLength(1);
+  expect(s.projectiles[0]!.impactTick).toBe(1);
+  expect(step(s, c, []).some((e) => e.type === 'hit' && e.targetId === l.id)).toBe(true);
+});
+
+test('hit events carry the target def and position, so a killing blow can still be drawn', () => {
+  const s = fresh();
+  spawnUnit(s, c, 0, 'knight', 500, 0); const l = spawnUnit(s, c, 1, 'levy', 510, 3); l.hp = 1;
+  const ev = step(s, c, []);
+  expect(ev).toContainEqual({ type: 'hit', targetId: l.id, amount: 26, defId: 'levy', x: 510, z: 3 });
+  expect(s.units.includes(l)).toBe(false);
+});
+
+/** Shipped-like siege rules on the fixture: block range 70. */
+const sc = { ...c, rules: { ...c.rules, siegeBlockRange: 70 } };
+const wall = sc.rules.laneLength - sc.rules.baseFrontOffset;
+const sfresh = (): BattleState => { const s = createBattle(sc, 1); s.waveCountdown = 1e9; return s; };
+
+test('siegeBlockRange: a defender next to the attacker blocks the wall; it fights the defender, then breaks the wall', () => {
+  const s = sfresh();
+  spawnUnit(s, sc, 0, 'levy', wall - 5, 0);
+  const guard = spawnUnit(s, sc, 1, 'levy', wall - 25, 0);
+  const hp0 = s.players[1].baseHp, ghp = guard.hp;
+  for (let t = 0; t < 60; t++) { guard.cooldown = 999; step(s, sc, []); }
+  expect(s.players[1].baseHp).toBe(hp0); // blocked: the wall is untouched
+  expect(guard.hp).toBeLessThan(ghp);    // it turned on the defender
+  for (let t = 0; t < 2000 && s.units.includes(guard); t++) { guard.cooldown = 999; step(s, sc, []); }
+  expect(s.units.includes(guard)).toBe(false);
+  run2(s, sc, 60);
+  expect(s.players[1].baseHp).toBeLessThan(hp0); // defender dead: siege resumes
+});
+
+test('siegeBlockRange: an enemy outside the block range does not stop the wall hit', () => {
+  const s = sfresh();
+  spawnUnit(s, sc, 0, 'levy', wall - 5, 0);
+  const far = spawnUnit(s, sc, 1, 'levy', wall - 5, 90); // 90 away across the lane: outside 70
+  const hp0 = s.players[1].baseHp;
+  for (let t = 0; t < 40; t++) { far.cooldown = 999; step(s, sc, []); }
+  expect(s.players[1].baseHp).toBeLessThan(hp0);
+});
+
+test('siegeBlockRange: a ranged attacker with a defender inside its weapon range fights it instead of the wall', () => {
+  const s = sfresh();
+  const bow = spawnUnit(s, sc, 0, 'bowman', wall - 130, 0);             // wall within its 140 range
+  const guard = spawnUnit(s, sc, 1, 'shieldbearer', wall - 10, 0);       // 120 away: outside 70, inside 140
+  const hp0 = s.players[1].baseHp, ghp = guard.hp;
+  for (let t = 0; t < 120; t++) { guard.cooldown = 999; bow.x = wall - 130; step(s, sc, []); }
+  expect(s.players[1].baseHp).toBe(hp0);
+  expect(guard.hp).toBeLessThan(ghp);
+});
+
+test('siegeSpread: units marching on an empty wall fan out across the fortress front (±baseHalfWidth)', () => {
+  const zSpread = (siegeSpread: boolean): number => {
+    const k = { ...sc, rules: { ...sc.rules, siegeSpread, laneWidth: 300, baseHalfWidth: 100 } };
+    const s = createBattle(k, 1); s.waveCountdown = 1e9;
+    for (let i = 0; i < 12; i++) spawnUnit(s, k, 0, 'levy', 600 - i * 14, 0);
+    run2(s, k, 900);
+    const zs = s.units.map((u) => u.z);
+    return Math.max(...zs) - Math.min(...zs);
+  };
+  expect(zSpread(true)).toBeGreaterThanOrEqual(100);
+  expect(zSpread(true)).toBeLessThanOrEqual(2 * 100);
+  expect(zSpread(true)).toBeGreaterThan(2 * zSpread(false));
 });
 
 test('targetDepthWeight prefers the enemy in front over a closer one off to the side; sight stays true distance', () => {

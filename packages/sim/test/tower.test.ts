@@ -11,8 +11,8 @@ test('base tower shoots the nearest enemy in range for flat damage', () => {
   const near = spawnUnit(s, c, 1, 'knight', 100, 0); near.cooldown = 999;   // 60 from side 0's base front (40)
   const far = spawnUnit(s, c, 1, 'levy', 150, 0); far.cooldown = 999;
   const ev = step(s, c, []);
-  expect(shots(ev)).toEqual([{ type: 'towerShot', side: 0, targetId: near.id }]);
-  expect(ev).toContainEqual({ type: 'hit', targetId: near.id, amount: 20 });
+  expect(shots(ev)).toEqual([{ type: 'towerShot', side: 0, targetId: near.id, defId: 'knight', x: 100, z: 0 }]);
+  expect(ev).toContainEqual({ type: 'hit', targetId: near.id, amount: 20, defId: 'knight', x: 100, z: 0 });
 });
 test('tower fires once per cooldown and ignores enemies out of range', () => {
   const c = withTower; const s = fresh(c);

@@ -8,6 +8,8 @@ export interface PlayerView {
   own: Record<string, number>; enemy: Record<string, number>;
   enemyArmor: { light: number; armored: number };
   stance: Stance;
+  /** Auto-recruit lock (null = off). */
+  autoRecruit: string | null;
 }
 
 export function makeView(state: BattleState, content: Content, side: Side): PlayerView {
@@ -26,6 +28,6 @@ export function makeView(state: BattleState, content: Content, side: Side): Play
     supplyUsed: p.supplyUsed, supplyCap: content.rules.supplyCap, queue: [...p.queue],
     waveCountdown: state.waveCountdown,
     baseHp: [state.players[0].baseHp, state.players[1].baseHp],
-    own, enemy, enemyArmor, stance: p.stance,
+    own, enemy, enemyArmor, stance: p.stance, autoRecruit: p.autoRecruit,
   };
 }

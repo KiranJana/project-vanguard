@@ -79,6 +79,18 @@ export function counterBot(profile: CounterProfile): Controller {
   };
 }
 
+/** Opening buy before any enemy shows: the best income boost per gold among affordable non-healers; ties → cheaper. */
+export function ecoOpener(view: PlayerView, content: Content): UnitDef | null {
+  let best: UnitDef | null = null;
+  for (const d of rosterDefs(content)) {
+    if (d.heal > 0 || d.cost > view.gold) continue;
+    if (!best) { best = d; continue; }
+    const lhs = d.incomeBoostTenths * best.cost, rhs = best.incomeBoostTenths * d.cost; // compare ratios without division
+    if (lhs > rhs || (lhs === rhs && d.cost < best.cost)) best = d;
+  }
+  return best;
+}
+
 function shopFor(profile: CounterProfile, view: PlayerView, content: Content, rng: () => number): Command[] {
   // Shop on scan ticks, and always on the last decision before the wave horn (queued units spawn then).
   const lastCall = view.waveCountdown <= DECIDE_EVERY_TICKS;
@@ -89,9 +101,9 @@ function shopFor(profile: CounterProfile, view: PlayerView, content: Content, rn
   const secondWave = content.rules.firstWaveTicks + content.rules.waveIntervalTicks;
 
   if (enemies === 0 && view.tick < secondWave) {
-    // Nothing to counter yet: invest in income.
-    const eco = defs.reduce((a, b) => (b.incomeBoostTenths / b.cost > a.incomeBoostTenths / a.cost ? b : a));
-    while (purse.canBuy(eco)) purse.buy(eco);
+    // Nothing to counter yet: invest in income (fighters it can afford now; healers alone hold no line).
+    const eco = ecoOpener(view, content);
+    if (eco) while (purse.canBuy(eco)) purse.buy(eco);
     return purse.commands;
   }
 

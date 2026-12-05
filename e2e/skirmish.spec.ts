@@ -181,10 +181,12 @@ test('200 KayKit units in battle at 1080p hold ≥ 58 fps', async ({ page }) => 
   await page.evaluate(() => {
     const g = (window as any).__vanguard;
     const st = g.game.battle.state;
+    g.game.battle.paused = true; // paused, commands apply at once (running, they'd queue behind the AI's own buys)
     for (const side of [0, 1]) {
       st.players[side].gold = 1e6;
       for (let i = 0; i < 110; i++) g.dispatch({ type: 'queue', side, unitId: i % 3 ? 'levy' : 'bowman' });
     }
+    g.game.battle.paused = false;
     g.setSpeed(3);
   });
   await page.waitForFunction(() => (window as any).__vanguard.state().units.length >= 200, null, { timeout: 30_000 });

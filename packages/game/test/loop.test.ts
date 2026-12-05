@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { loadContent } from '@vanguard/content';
-import { EASY } from '@vanguard/sim';
+import { EASY, hashState, HARD, NORMAL, runMatch } from '@vanguard/sim';
 import { advanceClock, Battle, MAX_CATCHUP_TICKS, TICK_MS } from '../src/loop';
 
 test('constants', () => {
@@ -28,27 +28,40 @@ test('alpha is the fraction of the next tick', () => {
 test('Battle steps the sim from wall time, applies player commands, and lets the AI play side 1', () => {
   const b = new Battle(loadContent(), 1, EASY);
   b.dispatch({ type: 'queue', side: 0, unitId: 'levy' });
+  expect(b.state.players[0].queue).toEqual([]); // running: it applies at the start of the next tick
   b.update(TICK_MS + 0.01);
   expect(b.state.tick).toBe(1);
   expect(b.state.players[0].queue).toEqual(['levy']);
-  expect(b.state.players[1].queue.length).toBeGreaterThan(0); // EASY spends its 150 starting gold at tick 0
+  expect(b.state.players[1].queue.length).toBeGreaterThan(0); // EASY spends its starting gold at tick 0
 });
 test('Battle paused does not advance; speed multiplies', () => {
   const b = new Battle(loadContent(), 1, EASY);
   b.paused = true; b.update(1000); expect(b.state.tick).toBe(0);
   b.paused = false; b.speed = 2; b.update(TICK_MS * 2 + 0.01); expect(b.state.tick).toBe(4);
 });
-test('dispatch applies immediately and returns the rejection', () => {
+test('rejections come back as events; while paused a command applies at once and its events come out of the next update', () => {
   const b = new Battle(loadContent(), 1, EASY);
-  expect(b.dispatch({ type: 'queue', side: 0, unitId: 'juggernaut' })).toEqual({ type: 'rejected', side: 0, reason: 'gold' });
+  b.dispatch({ type: 'queue', side: 0, unitId: 'juggernaut' });
+  expect(b.update(TICK_MS + 0.01)).toContainEqual({ type: 'rejected', side: 0, reason: 'gold', unitId: 'juggernaut' });
   b.paused = true;
-  expect(b.dispatch({ type: 'queue', side: 0, unitId: 'levy' })).toBeNull();
+  b.dispatch({ type: 'queue', side: 0, unitId: 'levy' });
   expect(b.state.players[0].queue).toEqual(['levy']);
-  expect(b.state.tick).toBe(0);
+  b.dispatch({ type: 'stance', side: 0, stance: 'hold' });
+  expect(b.update(16)).toContainEqual(expect.objectContaining({ type: 'stance', side: 0, stance: 'hold' }));
+  expect(b.state.tick).toBe(1);
 });
 test('Battle returns the events of every tick it ran', () => {
   const b = new Battle(loadContent(), 1, EASY);
   const events = b.update(TICK_MS * 3 + 0.01);
   expect(b.state.tick).toBe(3);
   expect(Array.isArray(events)).toBe(true);
+});
+test('one command path: an AI-vs-AI Battle ends in exactly the state runMatch reaches', () => {
+  const c = loadContent();
+  for (const seed of [2, 5]) {
+    const b = new Battle(c, seed, NORMAL, HARD); // HARD plays side 0, NORMAL side 1
+    b.speed = 3;
+    while (b.state.winner === null) b.update(TICK_MS * 1.5);
+    expect(hashState(b.state)).toBe(runMatch(c, seed, [HARD, NORMAL]).finalHash);
+  }
 });

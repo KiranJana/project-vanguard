@@ -1,5 +1,5 @@
 import { baseFront } from './state';
-import type { BattleState, Content, Side, Stance } from './types';
+import type { BattleState, Content, SimEvent, Side, Stance } from './types';
 
 /** Distance travelled toward the enemy base (side 0 marches +x, side 1 marches -x). */
 export const fwd = (content: Content, side: Side, x: number): number => (side === 0 ? x : content.rules.laneLength - x);
@@ -10,17 +10,18 @@ export const rallyX = (content: Content, side: Side): number =>
 
 /**
  * Sets a side's stance. Hold freezes the line at the side's frontmost unit (or the rally line if it has none);
- * fall back uses the rally line. Advance has no line.
+ * fall back uses the rally line. Advance has no line. Emits a 'stance' event when `events` is given.
  */
-export function setStance(state: BattleState, content: Content, side: Side, stance: Stance): void {
+export function setStance(state: BattleState, content: Content, side: Side, stance: Stance, events?: SimEvent[]): void {
   const p = state.players[side];
   p.stance = stance;
-  if (stance === 'fallback') { p.lineX = rallyX(content, side); return; }
-  if (stance === 'hold') {
+  if (stance === 'fallback') p.lineX = rallyX(content, side);
+  else if (stance === 'hold') {
     let best = rallyX(content, side);
     for (const u of state.units) if (u.side === side && fwd(content, side, u.x) > fwd(content, side, best)) best = u.x;
     p.lineX = best;
   }
+  events?.push({ type: 'stance', side, stance, lineX: p.lineX });
 }
 
 /** How far forward (fwd units) a side's units may go under its stance; Infinity when advancing. */

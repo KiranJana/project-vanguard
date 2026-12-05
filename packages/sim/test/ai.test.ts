@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { loadContent } from '@vanguard/content';
 import {
-  counterBot, createBattle, EASY, favorBot, HARD, makeRng, makeView, NORMAL, randomBot, runMatch, spamBot, step,
+  counterBot, createBattle, EASY, ecoOpener, favorBot, HARD, makeRng, makeView, NORMAL, randomBot, runMatch, spamBot, step,
   type Command, type Controller, type PlayerView,
 } from '../src/index';
 
@@ -28,9 +28,14 @@ test('facing an all-light army, counter picks duelist or battlemage', () => {
   const v = viewWith({ incomeTenths: 0, enemyArmor: { light: 12, armored: 0 }, enemy: { levy: 12 } });
   expect(['duelist', 'battlemage']).toContain(firstQueued(HARD, v)?.unitId);
 });
-test('with no enemies before the second wave, counter invests in income (levy)', () => {
+test('with no enemies before the second wave, counter invests in income: an affordable fighter, never a healer', () => {
   const v = viewWith({ tick: 0, enemyArmor: { light: 0, armored: 0 }, enemy: {} });
-  expect(firstQueued(HARD, v)?.unitId).toBe('levy');
+  const id = firstQueued(HARD, v)?.unitId;
+  expect(id).toBeDefined();
+  expect(c.units[id!]!.heal).toBe(0);
+  expect(c.units[id!]!.incomeBoostTenths).toBeGreaterThan(0);
+  expect(ecoOpener(v, c)!.id).toBe(id);
+  expect(ecoOpener({ ...v, gold: 10 }, c)).toBeNull(); // nothing affordable → no opener
 });
 test('with time to save, counter holds gold for its top pick instead of settling', () => {
   const v = viewWith({ gold: 300, incomeTenths: 100, enemyArmor: { light: 0, armored: 12 }, enemy: { knight: 12 } });

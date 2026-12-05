@@ -1,5 +1,5 @@
 import {
-  aiSeed, applyCommand, createBattle, DECIDE_EVERY_TICKS, makeRng, makeView, step,
+  aiSeed, applyCommands, createBattle, decideTick, makeRng, step,
   type BattleState, type Command, type Content, type Controller, type SimEvent,
 } from '@vanguard/sim';
 
@@ -24,43 +24,53 @@ export function advanceClock(accMs: number, dtMs: number, speed: Speed, paused: 
   return { ticks, accMs: acc, alpha: Math.min(1, acc / TICK_MS) };
 }
 
-/** One skirmish: the player is side 0, `ai` plays side 1. Owns the sim state only (no GPU resources). */
+/** A controller that never acts: side 0 when the human plays it. */
+const HUMAN: Controller = { name: 'human', decide: () => [] };
+
+/**
+ * One skirmish: the player is side 0, `ai` plays side 1. Owns the sim state only (no GPU resources).
+ * One command path, the same as `runMatch`: each tick, side 0's AI commands, then side 1's, then the player's
+ * pending commands all go through `step`.
+ */
 export class Battle {
   readonly state: BattleState;
   speed: Speed = 1;
   paused = false;
   alpha = 0;
   private acc = 0;
-  private readonly aiRng: () => number;
-  private readonly playerRng: () => number;
+  private readonly controllers: [Controller, Controller];
+  private readonly rngs: [() => number, () => number];
+  private pending: Command[] = [];
+  /** Events from commands applied while paused; handed out by the next update(). */
+  private early: SimEvent[] = [];
 
   /** `playerAi` (optional) plays side 0 too: used by the menu's attract-mode battle. */
-  constructor(readonly content: Content, readonly seed: number, private readonly ai: Controller, private readonly playerAi?: Controller) {
+  constructor(readonly content: Content, readonly seed: number, ai: Controller, playerAi?: Controller) {
     this.state = createBattle(content, seed);
-    this.aiRng = makeRng(aiSeed(seed, 1));
-    this.playerRng = makeRng(aiSeed(seed, 0));
+    this.controllers = [playerAi ?? HUMAN, ai];
+    this.rngs = [makeRng(aiSeed(seed, 0)), makeRng(aiSeed(seed, 1))];
   }
 
   /**
-   * Applies a command right away, even while paused, so gold and the queue update instantly.
-   * Same sim function `runMatch` uses between ticks; returns the 'rejected' event, or null when accepted.
+   * Sends a player command. Running: it applies at the start of the next tick (after the AIs'), like any command.
+   * Paused: it applies right away so the player can still plan; its events come out of the next update().
+   * Rejections arrive as 'rejected' events, never as a return value.
    */
-  dispatch(cmd: Command): SimEvent | null {
-    return applyCommand(this.state, this.content, cmd);
+  dispatch(cmd: Command): void {
+    if (this.paused) applyCommands(this.state, this.content, [cmd], this.early);
+    else this.pending.push(cmd);
   }
 
-  /** Advances by wall-clock time; returns every event produced. */
+  /** Advances by wall-clock time; returns every event produced (including those of commands applied while paused). */
   update(dtMs: number): SimEvent[] {
     const clock = advanceClock(this.acc, dtMs, this.speed, this.paused);
     this.acc = clock.accMs;
     this.alpha = clock.alpha;
-    const events: SimEvent[] = [];
+    const events = this.early;
+    this.early = [];
     for (let i = 0; i < clock.ticks && this.state.winner === null; i++) {
-      const cmds: Command[] = [];
-      if (this.state.tick % DECIDE_EVERY_TICKS === 0) {
-        for (const c of this.ai.decide(makeView(this.state, this.content, 1), this.content, this.aiRng)) if (c.side === 1) cmds.push(c);
-        if (this.playerAi) for (const c of this.playerAi.decide(makeView(this.state, this.content, 0), this.content, this.playerRng)) if (c.side === 0) cmds.push(c);
-      }
+      const cmds = decideTick(this.state, this.content, this.controllers, this.rngs);
+      if (this.pending.length) { cmds.push(...this.pending); this.pending = []; }
       events.push(...step(this.state, this.content, cmds));
     }
     return events;

@@ -11,3 +11,4 @@ test-results/
 Thumbs.db
 .env*
 .superpowers/
+.playwright-mcp/

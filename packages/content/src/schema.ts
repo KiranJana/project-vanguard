@@ -23,7 +23,7 @@ export const rulesSchema = z.object({
   firstWaveTicks: int1, waveIntervalTicks: int1, supplyCap: int1,
   laneLength: int1, laneWidth: int1, baseHp: int1, baseFrontOffset: int0,
   sightRange: int1, timeLimitTicks: int1,
-  formationSpacing: int1, separationIterations: z.number().int().min(0).max(4), holdAggro: int0, rallyOffset: int0, siegePriority: z.boolean(), lateralSteerPct: z.number().int().min(1).max(100), targetDepthWeight: z.number().int().min(1).max(6),
+  formationSpacing: int1, separationIterations: z.number().int().min(0).max(4), holdAggro: int0, rallyOffset: int0, siegeBlockRange: int0, baseHalfWidth: int1, siegeSpread: z.boolean(), siegeDamagePct: int1, lateralSteerPct: z.number().int().min(1).max(100), targetDepthWeight: z.number().min(1).max(6),
   towerDamage: int0, towerCooldownTicks: int1, towerRange: int0,
   towerFalloffStartTicks: int0, towerFalloffEndTicks: int0,
   damageVariancePct: z.number().int().min(0).max(50),

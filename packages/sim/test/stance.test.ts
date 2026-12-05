@@ -67,3 +67,22 @@ test('counter AI falls back when clearly behind and advances when level', () => 
   expect(stanceCommand(profile, { ...v, own: {}, enemy: { knight: 4 } }, k)).toBeNull();
   expect(NORMAL.name).toContain('counter');
 });
+
+test('a retreating unit with an enemy in reach strikes back on a ready tick, and does not step that tick', () => {
+  const s = fresh();
+  const u = spawnUnit(s, c, 0, 'duelist', 600, 0);
+  const foe = spawnUnit(s, c, 1, 'levy', 612, 0); foe.cooldown = 1e6;
+  step(s, c, [{ type: 'stance', side: 0, stance: 'fallback' }]); // order applied, unit already acts this tick
+  expect(foe.hp).toBeLessThan(foe.maxHp);
+  expect(u.x).toBe(600); // fired instead of stepping
+  const x1 = u.x; step(s, c, []);
+  expect(u.x).toBeLessThan(x1); // on cooldown: retreats
+});
+
+test('a retreating cleric heals the most wounded ally in reach', () => {
+  const s = fresh();
+  spawnUnit(s, c, 0, 'cleric', 600, 0);
+  const hurt = spawnUnit(s, c, 0, 'levy', 610, 0); hurt.hp = 10;
+  const ev = step(s, c, [{ type: 'stance', side: 0, stance: 'fallback' }]);
+  expect(ev).toContainEqual({ type: 'heal', targetId: hurt.id, amount: c.units.cleric!.heal });
+});

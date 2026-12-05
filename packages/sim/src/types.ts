@@ -25,8 +25,15 @@ export interface Rules {
   holdAggro: number;
   /** Fall back: the rally line sits this far in front of the side's own base front. */
   rallyOffset: number;
-  /** Siege: a (non-healer) unit within range of the enemy base hits the base even if enemy units are around. */
-  siegePriority: boolean;
+  /** Siege: a (non-healer) unit within range of the enemy base front hits the base only while no enemy unit stands within
+   *  max(siegeBlockRange, its own range) of it. Defenders at the gate must be beaten first; unopposed attackers break the wall. */
+  siegeBlockRange: number;
+  /** Half the depth (z) of a fortress front: the gatehouse and flank towers span ±baseHalfWidth, and sieging units spread over it. */
+  baseHalfWidth: number;
+  /** Marching on an undefended wall, units spread out to their own slot across the lane depth instead of piling onto one spot. */
+  siegeSpread: boolean;
+  /** Wall hits deal this percent of the attacker's vs-armored damage (100 = as is), so a broken defence actually falls. */
+  siegeDamagePct: number;
   /** Chasing a target, a unit's sideways (z) step is capped at this percent of its full step, so armies close as lines, not a ball. */
   lateralSteerPct: number;
   /** Target choice weighs sideways (z) distance this many times over lane (x) distance, so units fight the enemy in front of them. Sight stays true distance. */
@@ -63,6 +70,8 @@ export interface PlayerState {
   stance: Stance;
   /** Lane x of the stance line (used by hold and fallback). */
   lineX: number;
+  /** Auto-recruit lock: at every wave horn this unit is queued for as long as gold and supply allow (null = off). */
+  autoRecruit: string | null;
 }
 
 export interface BattleState {
@@ -75,7 +84,8 @@ export interface BattleState {
 export type Command =
   | { type: 'queue'; side: Side; unitId: string }
   | { type: 'dequeue'; side: Side; unitId: string }
-  | { type: 'stance'; side: Side; stance: Stance };
+  | { type: 'stance'; side: Side; stance: Stance }
+  | { type: 'autoRecruit'; side: Side; unitId: string | null };
 
 export type RejectReason = 'gold' | 'supply' | 'unknown-unit' | 'not-queued' | 'game-over';
 
@@ -83,12 +93,12 @@ export type SimEvent =
   | { type: 'spawn'; unitId: number }
   | { type: 'attack'; attackerId: number; targetId: number }          // targetId -1 = base
   | { type: 'projectile'; projectileId: number }
-  | { type: 'hit'; targetId: number; amount: number }
+  | { type: 'hit'; targetId: number; amount: number; defId: string; x: number; z: number } // target's def and position (it may die this tick)
   | { type: 'heal'; targetId: number; amount: number }
   | { type: 'death'; unitId: number; side: Side; defId: string; x: number; z: number }
   | { type: 'baseHit'; side: Side; amount: number }
-  | { type: 'towerShot'; side: Side; targetId: number }
+  | { type: 'towerShot'; side: Side; targetId: number; defId: string; x: number; z: number }
   | { type: 'wave'; side: Side; count: number }
   | { type: 'stance'; side: Side; stance: Stance; lineX: number }
-  | { type: 'rejected'; side: Side; reason: RejectReason }
+  | { type: 'rejected'; side: Side; reason: RejectReason; unitId?: string }
   | { type: 'gameOver'; winner: Side | 'draw' };

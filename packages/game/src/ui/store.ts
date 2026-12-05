@@ -78,8 +78,7 @@ export function createActions(game: Game, opts: { demo: boolean } = { demo: true
   const command = (type: 'queue' | 'dequeue', unitId: string) => {
     const b = game.battle;
     if (!b || useGame.getState().screen !== 'battle') return;
-    const rejected = b.dispatch({ type, side: 0, unitId });
-    if (rejected?.type === 'rejected') set({ toast: { text: REJECT_TEXT[rejected.reason], id: ++toastId, tone: 'bad' }, shake: { unitId, id: toastId } });
+    b.dispatch({ type, side: 0, unitId }); // a rejection comes back as a 'rejected' event in frame()
     push(b);
   };
 
@@ -89,6 +88,9 @@ export function createActions(game: Game, opts: { demo: boolean } = { demo: true
         if (e.type === 'wave' && e.side === 0) fielded += e.count;
         else if (e.type === 'death' && e.side === 1) kills++;
         else if (e.type === 'gameOver') finish(e.winner, false);
+        else if (e.type === 'rejected' && e.side === 0) {
+          set({ toast: { text: REJECT_TEXT[e.reason], id: ++toastId, tone: 'bad' }, ...(e.unitId ? { shake: { unitId: e.unitId, id: toastId } } : {}) });
+        } else if (e.type === 'stance' && e.side === 0) set({ toast: { text: STANCE_TEXT[e.stance], id: ++toastId, tone: 'order' } });
       }
       const now = performance.now();
       if (now - lastPush >= HUD_INTERVAL_MS || events.some((e) => e.type === 'wave')) { lastPush = now; push(b); }
@@ -134,7 +136,7 @@ export function createActions(game: Game, opts: { demo: boolean } = { demo: true
     stance(stance: Stance) {
       const b = game.battle;
       if (!b || useGame.getState().screen !== 'battle' || b.state.players[0].stance === stance) return;
-      if (b.dispatch({ type: 'stance', side: 0, stance }) === null) set({ toast: { text: STANCE_TEXT[stance], id: ++toastId, tone: 'order' } });
+      b.dispatch({ type: 'stance', side: 0, stance }); // the order toast comes from the 'stance' event
       push(b);
     },
     /** Minimap click: centre the camera on a lane fraction. */
