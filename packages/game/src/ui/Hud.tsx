@@ -41,9 +41,16 @@ function CastlePlate({ hud, side }: { hud: HudSnapshot; side: 0 | 1 }) {
   );
 }
 
-function WaveRing({ hud, interval }: { hud: HudSnapshot; interval: number }) {
+/** Under the ring: manual queue, the auto-recruit projection, or both ("2 + ~7 Knight"). */
+function queueLine(hud: HudSnapshot, content: Content): string {
+  if (!hud.autoRecruit) return `${hud.queuedCount} queued`;
+  const auto = `~${hud.autoCount} ${content.units[hud.autoRecruit]?.name ?? ''}`;
+  return hud.queuedCount > 0 ? `${hud.queuedCount} + ${auto}` : auto;
+}
+
+function WaveRing({ hud, content }: { hud: HudSnapshot; content: Content }) {
   const R = 19, C = 2 * Math.PI * R;
-  const frac = Math.max(0, Math.min(1, hud.waveSeconds / interval));
+  const frac = Math.max(0, Math.min(1, hud.waveSeconds / Math.max(1, hud.waveTotalSeconds)));
   return (
     <div className={`wave ${hud.waveSeconds <= 3 ? 'soon' : ''}`} data-testid="wave" title="Next wave: every queued unit marches out together">
       <svg width="48" height="48" viewBox="0 0 48 48" aria-hidden="true">
@@ -51,7 +58,10 @@ function WaveRing({ hud, interval }: { hud: HudSnapshot; interval: number }) {
         <circle cx="24" cy="24" r={R} className="wave-fg" strokeDasharray={C} strokeDashoffset={C * (1 - frac)} transform="rotate(-90 24 24)" />
       </svg>
       <b>{hud.waveSeconds}s</b>
-      <span className="wave-q">{hud.queuedCount} queued</span>
+      <span className={`wave-q ${hud.autoRecruit ? 'auto' : ''}`} data-testid="wave-queue" role="status" aria-atomic="true"
+        aria-label={hud.autoRecruit ? `${hud.queuedCount} queued, about ${hud.autoCount} more by auto-recruit at the horn` : undefined}>
+        {hud.autoRecruit && <I.Lock size={11} />}{queueLine(hud, content)}
+      </span>
     </div>
   );
 }
@@ -64,7 +74,7 @@ function Plaque({ hud, content }: { hud: HudSnapshot; content: Content }) {
       <div className={`stat ${hud.supplyUsed >= hud.supplyCap ? 'capped' : ''}`} data-testid="supply" title="Supply used / cap">
         <b className="small">{hud.supplyUsed}/{hud.supplyCap}</b><span>supply</span>
       </div>
-      <WaveRing hud={hud} interval={content.rules.waveIntervalTicks / 30} />
+      <WaveRing hud={hud} content={content} />
       <div className="stat army" title="Units on the field"><I.Crossed size={16} /><b className="small"><i className="c0">{hud.army[0]}</i> : <i className="c1">{hud.army[1]}</i></b></div>
       <div className={`stat clock ${hud.secondsLeft <= 60 ? 'late' : ''}`} data-testid="clock" title="Time left">
         <I.Hourglass size={16} /><b className="small">{clock(hud.secondsLeft)}</b>
@@ -147,10 +157,12 @@ function Card({ def, hud, actions, portrait, shakeId }: { def: UnitDef; hud: Hud
   const queued = hud.queue[def.id] ?? 0;
   const poor = hud.gold < def.cost;
   const full = hud.supplyUsed + def.supply > hud.supplyCap;
+  const locked = hud.autoRecruit === def.id;
   return (
+    <div className={`card-slot ${locked ? 'locked' : ''} ${poor || full ? 'disabled' : ''}`}>
     <button
       key={shakeId ?? 'card'}
-      className={`card ${poor || full ? 'disabled' : ''} ${shakeId !== null ? 'shake' : ''}`}
+      className={`card ${poor || full ? 'disabled' : ''} ${shakeId !== null ? 'shake' : ''} ${locked ? 'locked' : ''}`}
       data-testid={`card-${def.id}`}
       aria-disabled={poor || full}
       aria-label={`${def.name}, ${def.cost} gold, hotkey ${def.hotkey}${queued ? `, ${queued} queued` : ''}`}
@@ -162,6 +174,7 @@ function Card({ def, hud, actions, portrait, shakeId }: { def: UnitDef; hud: Hud
       <span className="card-key">{def.hotkey}</span>
       <span className={`card-armor ${def.armor}`} title={def.armor === 'light' ? 'Light armor' : 'Armored'}>{def.armor === 'light' ? 'L' : 'A'}</span>
       {queued > 0 && <span className="card-queued">{queued}</span>}
+      {locked && <span className="card-auto" aria-hidden="true">AUTO</span>}
       <span className="card-name">{def.name}</span>
       <span className="card-foot">
         <span className={`card-cost ${poor ? 'poor' : ''}`}>{def.cost}</span>
@@ -182,8 +195,16 @@ function Card({ def, hud, actions, portrait, shakeId }: { def: UnitDef; hud: Hud
           <span>Supply</span><span>{def.supply}</span>
         </span>
         <span className="tip-keys">Click / {def.hotkey} recruit · Right-click / Shift+{def.hotkey} refund</span>
+        <span className="tip-keys">Lock / Alt+{def.hotkey}: auto-recruit with all spare gold at every horn</span>
       </span>
     </button>
+    <button className={`card-lock ${locked ? 'on' : ''}`} data-testid={`lock-${def.id}`} aria-pressed={locked}
+      aria-label={`${locked ? 'Stop auto-recruiting' : 'Auto-recruit'} ${def.name} (Alt+${def.hotkey})`}
+      title={`${locked ? 'Stop auto-recruiting' : 'Auto-recruit'} ${def.name} every wave (Alt+${def.hotkey})`}
+      onClick={() => actions.toggleAutoRecruit(def.id)}>
+      <I.Lock size={13} />
+    </button>
+    </div>
   );
 }
 

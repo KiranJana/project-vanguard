@@ -20,6 +20,9 @@ export const Crossed = ({ size = 18, className }: P) => svg(size, className, <>
 export const Hourglass = ({ size = 18, className }: P) => svg(size, className, <>
   <path d="M6 3h12M6 21h12M7 3c0 5 10 5 10 9s-10 4-10 9M17 3c0 5-10 5-10 9s10 4 10 9" />
 </>);
+export const Lock = ({ size = 14, className }: P) => svg(size, className, <>
+  <rect x="5" y="11" width="14" height="10" rx="2" fill="currentColor" fillOpacity={0.3} /><path d="M8 11V7.5a4 4 0 0 1 8 0V11" />
+</>);
 export const Play = ({ size = 18, className }: P) => svg(size, className, <path d="M7 4.5v15l12-7.5z" fill="currentColor" />);
 export const Pause = ({ size = 18, className }: P) => svg(size, className, <><path d="M8 5v14M16 5v14" strokeWidth={3.2} /></>);
 export const Minus = ({ size = 18, className }: P) => svg(size, className, <path d="M5 12h14" />);

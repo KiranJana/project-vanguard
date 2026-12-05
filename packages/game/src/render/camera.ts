@@ -1,15 +1,17 @@
 import * as THREE from 'three';
+import type { Rules } from '@vanguard/sim';
+import { SIM_TO_WORLD } from './coords';
 
-/** Half-width (world units) the default view frames: the whole lane plus the castle gates. */
-export const FIT_HALF_WIDTH = 56;
+/** Extra world units the full view frames beyond each end of the lane (the castles behind the gates). */
+const FIT_MARGIN = 18;
 const MIN_HALF_WIDTH = 9;
 const VFOV = 30;
-const EL_NEAR = 17 * (Math.PI / 180); // zoomed in: low, dramatic, side-on
-const EL_FAR = 32 * (Math.PI / 180);  // zoomed out: a little higher so ranks read apart
-const FOCUS_Z = -3;                   // look slightly behind the field so it sits below the top HUD
+const EL_NEAR = 34 * (Math.PI / 180); // zoomed in: a clear look down into the ranks
+const EL_FAR = 45 * (Math.PI / 180);  // zoomed out: high enough that the whole field depth reads as open ground
+const FOCUS_Z = 5;                    // look in front of centre so the field clears the top HUD and the card bar
 const FOCUS_Y = 1.2;
 /** Following the front never frames wider than this, so a battle opens on the clash, not the whole map. */
-const FOLLOW_ZOOM = 0.58;
+const FOLLOW_ZOOM = 0.7;
 const PAN_KEYS_SPEED = 0.9;           // view-widths per second
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
@@ -34,7 +36,11 @@ export class CameraRig {
   private readonly ac = new AbortController();
   private readonly reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
-  constructor(private readonly camera: THREE.PerspectiveCamera, private readonly dom: HTMLElement) {
+  /** Half-width (world units) of the full view: the whole lane plus the castles. */
+  readonly fitHalfWidth: number;
+
+  constructor(private readonly camera: THREE.PerspectiveCamera, private readonly dom: HTMLElement, rules: Rules) {
+    this.fitHalfWidth = (rules.laneLength * SIM_TO_WORLD) / 2 + FIT_MARGIN;
     camera.fov = VFOV;
     camera.far = 600;
     camera.updateProjectionMatrix();
@@ -72,8 +78,8 @@ export class CameraRig {
   }
 
   /** Visible half-width at the focus for a zoom level, on an exponential scale so each wheel notch feels the same. */
-  halfWidth(zoom: number): number { return MIN_HALF_WIDTH * Math.pow(FIT_HALF_WIDTH / MIN_HALF_WIDTH, zoom); }
-  private clampX(x: number, zoom: number): number { const m = Math.max(0, FIT_HALF_WIDTH - this.halfWidth(zoom)); return clamp(x, -m, m); }
+  halfWidth(zoom: number): number { return MIN_HALF_WIDTH * Math.pow(this.fitHalfWidth / MIN_HALF_WIDTH, zoom); }
+  private clampX(x: number, zoom: number): number { const m = Math.max(0, this.fitHalfWidth - this.halfWidth(zoom)); return clamp(x, -m, m); }
 
   /** World x of the front line (midpoint between the two armies' leading units); used while following. */
   setFront(x: number): void { this.frontX = x; }

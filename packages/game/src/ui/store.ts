@@ -3,9 +3,14 @@ import type { BattleState, Content, Difficulty, RejectReason, Side, SimEvent, St
 import { frontLine, type Game } from '../game';
 import { SIM_TO_WORLD, worldX } from '../render/coords';
 import type { Battle, Speed } from '../loop';
+import { projectedAuto } from './projection';
 
 export interface HudSnapshot {
   gold: number; income: number; supplyUsed: number; supplyCap: number; waveSeconds: number;
+  /** Length of the current wave countdown in seconds (the first wave's, then the interval), for the wave ring. */
+  waveTotalSeconds: number;
+  /** Auto-recruit lock (null = off) and how many it will add at the horn, counting the income still to come. */
+  autoRecruit: string | null; autoCount: number;
   baseHp: [number, number]; baseMax: number; queue: Record<string, number>; speed: Speed; paused: boolean;
   army: [number, number]; secondsLeft: number;
   stance: Stance; enemyStance: Stance;
@@ -47,6 +52,8 @@ export function snapshot(state: BattleState, content: Content, battle: Battle, v
     income: Math.round((p.incomeTenths / 10) * (30 / r.incomeIntervalTicks) * 10) / 10,
     supplyUsed: p.supplyUsed, supplyCap: r.supplyCap,
     waveSeconds: Math.ceil(state.waveCountdown / 30),
+    waveTotalSeconds: Math.round((state.tick < r.firstWaveTicks ? r.firstWaveTicks : r.waveIntervalTicks) / 30),
+    autoRecruit: p.autoRecruit, autoCount: projectedAuto(state, content),
     baseHp: [state.players[0].baseHp, state.players[1].baseHp], baseMax: r.baseHp,
     queue, speed: battle.speed, paused: battle.paused, army,
     secondsLeft: Math.max(0, Math.ceil((r.timeLimitTicks - state.tick) / 30)),
@@ -112,6 +119,16 @@ export function createActions(game: Game, opts: { demo: boolean } = { demo: true
     },
     queue(unitId: string) { command('queue', unitId); },
     dequeue(unitId: string) { command('dequeue', unitId); },
+    /** Lock this unit for auto-recruit at every horn, or unlock it if it already is. */
+    toggleAutoRecruit(unitId: string) {
+      const b = game.battle;
+      if (!b || useGame.getState().screen !== 'battle') return;
+      const cur = b.state.players[0].autoRecruit;
+      b.dispatch({ type: 'autoRecruit', side: 0, unitId: cur === unitId ? null : unitId });
+      if (cur !== unitId) set({ toast: { text: `Auto-recruit: ${game.content.units[unitId]!.name} every wave`, id: ++toastId, tone: 'order' } });
+      else set({ toast: { text: 'Auto-recruit off', id: ++toastId, tone: 'order' } });
+      if (b.paused) push(b);
+    },
     togglePause() {
       const b = game.battle;
       if (!b || useGame.getState().screen !== 'battle') return;

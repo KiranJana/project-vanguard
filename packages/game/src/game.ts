@@ -41,8 +41,8 @@ export class Game {
   private readonly ac = new AbortController();
 
   constructor(private readonly canvas: HTMLCanvasElement, readonly content: Content, readonly visuals: Visuals, readonly assets: UnitAssets) {
-    this.gfx = createScene(canvas);
-    this.rig = new CameraRig(this.gfx.camera, canvas);
+    this.gfx = createScene(canvas, content.rules);
+    this.rig = new CameraRig(this.gfx.camera, canvas, content.rules);
     this.view = new BattleView(this.gfx.scene, content, visuals, assets, this.gfx.castles);
     this.resize();
     const opts = { signal: this.ac.signal };

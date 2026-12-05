@@ -1,19 +1,19 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import type { Rules } from '@vanguard/sim';
+import { SIM_TO_WORLD } from '../coords';
 import { mulberry, noise2 } from './rand';
 
-/** Half-depth of the playable band in world units (sim laneWidth 200 → 20 deep). */
-export const BAND_HALF = 10;
 export const HORIZON = new THREE.Color('#c9b48f');
 const SKY_TOP = '#3f6d9e';
 const SKY_MID = '#8fb3cf';
 
 type Owned = { dispose(): void };
 
-/** Height of the ground outside the band: flat battlefield, gentle rise to hills behind, a soft dip toward the camera. */
-export function groundHeight(x: number, z: number): number {
-  const behind = Math.max(0, -z - BAND_HALF - 3);
-  const front = Math.max(0, z - BAND_HALF - 4);
+/** Height of the ground outside the band (half-depth `band`): flat battlefield, gentle rise to hills behind, a soft dip toward the camera. */
+export function groundHeightAt(x: number, z: number, band: number): number {
+  const behind = Math.max(0, -z - band - 3);
+  const front = Math.max(0, z - band - 4);
   const hills = behind > 0 ? Math.min(1, behind / 25) * (2.5 + 6 * noise2(x * 0.04, z * 0.05)) + behind * 0.08 : 0;
   const bumps = (behind > 0 || front > 0) ? (noise2(x * 0.15, z * 0.15) - 0.5) * 0.8 : 0;
   return hills + bumps - front * 0.04;
@@ -41,14 +41,25 @@ function skyTexture(): THREE.CanvasTexture {
   return t;
 }
 
-/** Sky gradient, fog, ground (worn battle band, grass, hills), distant mountain ridges, trees, rocks and grass tufts. */
-export function buildTerrain(scene: THREE.Scene, owned: Owned[]): void {
+/**
+ * Sky gradient, fog, ground (worn battle band, grass, hills), distant mountain ridges, trees, rocks and grass tufts.
+ * The band (the playable field) and the castle grounds come from the rules: laneWidth sets the band depth and the
+ * base fronts set where the castles stand, so trees never grow on the field or the fortresses.
+ */
+export function buildTerrain(scene: THREE.Scene, owned: Owned[], rules: Rules): void {
   const own = <T extends Owned>(x: T): T => (owned.push(x), x);
+  const BAND_HALF = (rules.laneWidth * SIM_TO_WORLD) / 2;
+  const halfL = (rules.laneLength * SIM_TO_WORLD) / 2;
+  const gate = halfL - rules.baseFrontOffset * SIM_TO_WORLD;          // |world x| of each gate face
+  const castleZ = Math.min(rules.baseHalfWidth, rules.laneWidth / 2) * SIM_TO_WORLD + 6;
+  const groundHeight = (x: number, z: number): number => groundHeightAt(x, z, BAND_HALF);
+  /** Castle grounds: from just in front of the gate to well behind the keep, clear of trees and big rocks. */
+  const onCastle = (x: number, z: number): boolean => Math.abs(x) > gate - 4 && Math.abs(x) < gate + 24 && z > -castleZ - 22 && z < castleZ + 6;
   scene.background = own(skyTexture());
-  scene.fog = new THREE.Fog(HORIZON, 130, 330);
+  scene.fog = new THREE.Fog(HORIZON, 190, 520);
 
   // Ground: one big plane, displaced outside the band, vertex-coloured.
-  const ground = own(new THREE.PlaneGeometry(520, 260, 260, 130));
+  const ground = own(new THREE.PlaneGeometry(640, 320, 320, 160));
   ground.rotateX(-Math.PI / 2);
   const p = ground.getAttribute('position');
   for (let i = 0; i < p.count; i++) p.setY(i, groundHeight(p.getX(i), p.getZ(i)));
@@ -98,12 +109,12 @@ export function buildTerrain(scene: THREE.Scene, owned: Owned[]): void {
   const spots: THREE.Matrix4[] = [];
   const rng = mulberry(4242);
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), v = new THREE.Vector3();
-  for (let i = 0; i < 900 && spots.length < 420; i++) {
-    const x = (rng() - 0.5) * 300;
+  for (let i = 0; i < 1100 && spots.length < 420; i++) {
+    const x = (rng() - 0.5) * (2 * halfL + 170);
     const behind = rng() < 0.8;
     const z = behind ? -BAND_HALF - 7 - rng() * 70 : BAND_HALF + 12 + rng() * 40;
-    if (Math.abs(x) > 44 && Math.abs(x) < 75 && z > -36 && z < 30) continue; // castle grounds
-    if (!behind && Math.abs(x) < 30 && rng() < 0.7) continue;                // keep the near view open
+    if (onCastle(x, z)) continue;                                            // castle grounds
+    if (!behind && Math.abs(x) < halfL * 0.55 && rng() < 0.7) continue;      // keep the near view open
     if (noise2(x * 0.06, z * 0.06) < 0.42) continue;                         // clumps, not a carpet
     const k = 1.6 + rng() * 1.8;
     q.setFromAxisAngle(v.set(0, 1, 0), rng() * Math.PI * 2);
@@ -120,10 +131,10 @@ export function buildTerrain(scene: THREE.Scene, owned: Owned[]): void {
   const rockMat = own(new THREE.MeshStandardMaterial({ color: '#8b8579', roughness: 1, flatShading: true }));
   const rocks = new THREE.InstancedMesh(rock, rockMat, 160);
   for (let i = 0; i < 160; i++) {
-    const x = (rng() - 0.5) * 240;
+    const x = (rng() - 0.5) * (2 * halfL + 110);
     const z = rng() < 0.15 ? (rng() - 0.5) * 2 * (BAND_HALF + 1) : (rng() < 0.6 ? -1 : 1) * (BAND_HALF + 2 + rng() * 45);
     const inBand = Math.abs(z) < BAND_HALF + 1;
-    const k = inBand ? 0.15 + rng() * 0.2 : 0.3 + rng() * 1.6;
+    const k = inBand || onCastle(x, z) ? 0.15 + rng() * 0.2 : 0.3 + rng() * 1.6;
     q.setFromEuler(new THREE.Euler(rng() * 3, rng() * 3, rng() * 3));
     rocks.setMatrixAt(i, m.compose(v.set(x, groundHeight(x, z) + k * 0.2, z), q, s.set(k * (1 + rng()), k * 0.6, k)));
   }
@@ -135,7 +146,7 @@ export function buildTerrain(scene: THREE.Scene, owned: Owned[]): void {
   const tuftMat = own(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true }));
   const tufts = new THREE.InstancedMesh(tuft, tuftMat, 1400);
   for (let i = 0; i < 1400; i++) {
-    const x = (rng() - 0.5) * 200;
+    const x = (rng() - 0.5) * (2 * halfL + 70);
     const z = -BAND_HALF - 30 + rng() * (2 * BAND_HALF + 55);
     const inBand = Math.abs(z) < BAND_HALF - 1;
     if (inBand && rng() < 0.6) { tufts.setMatrixAt(i, m.makeScale(0, 0, 0)); continue; }

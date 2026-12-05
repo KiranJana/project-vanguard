@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Visuals } from '@vanguard/content';
 import { baseFront, type BattleState, type Content, type Projectile, type SimEvent } from '@vanguard/sim';
-import { MODEL_SCALE, worldX, worldZ } from '../coords';
+import { MODEL_SCALE, SIM_TO_WORLD, worldX, worldZ } from '../coords';
 import type { Castle } from '../world/castle';
 import { HealthBars } from './bars';
 import { ParticlePool } from './particles';
@@ -100,7 +100,7 @@ export class Effects {
         const def = this.content.units[a.defId]!;
         if (def.aoeRadius > 0 && def.projectileSpeed === 0) {
           const t = byId.get(e.targetId);
-          if (t) this.ring(worldX(t.x, L), worldZ(t.z), def.aoeRadius * 0.1, AOE_COLOR[def.id] ?? '#ffffff');
+          if (t) this.ring(worldX(t.x, L), worldZ(t.z), def.aoeRadius * SIM_TO_WORLD, AOE_COLOR[def.id] ?? '#ffffff');
           if (def.id === 'juggernaut') this.shake += 0.12;
         }
         if (def.projectileSpeed > 0 && this.kindOf(def.id) === 'orb') {
@@ -149,7 +149,7 @@ export class Effects {
       const def = this.content.units[f.ownerDefId];
       if (f.kind === 'orb') {
         this.glow.emit({ x: f.x, y: f.y, z: f.z, count: 18, color: '#b98cff', speed: 3, up: 1.5, gravity: 2, size: 0.4, life: 0.5 });
-        if (def && def.aoeRadius > 0) this.ring(f.x, f.z, def.aoeRadius * 0.1, AOE_COLOR[def.id] ?? '#b98cff');
+        if (def && def.aoeRadius > 0) this.ring(f.x, f.z, def.aoeRadius * SIM_TO_WORLD, AOE_COLOR[def.id] ?? '#b98cff');
       } else {
         this.soft.emit({ x: f.x, y: Math.max(0.2, f.y), z: f.z, count: 2, color: '#a08c6a', speed: 0.8, up: 0.6, size: 0.25, life: 0.35 });
       }

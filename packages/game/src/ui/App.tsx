@@ -16,7 +16,12 @@ function installHotkeys(content: Content, actions: Actions): void {
   const byKey = new Map(content.faction.roster.map((id) => [`Digit${content.units[id]!.hotkey}`, id]));
   const onKey = (e: KeyboardEvent) => {
     const { screen, pauseMenu } = useGame.getState();
-    if (screen !== 'battle' || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (screen !== 'battle' || e.repeat || e.metaKey || e.ctrlKey) return;
+    if (e.altKey) { // Alt+digit toggles auto-recruit; matched by e.code because macOS Option changes e.key
+      const unit = !pauseMenu && byKey.get(e.code);
+      if (unit) { actions.toggleAutoRecruit(unit); e.preventDefault(); }
+      return;
+    }
     if (e.code === 'Escape') { actions.openPauseMenu(!pauseMenu); e.preventDefault(); return; }
     if (pauseMenu) return;
     const unit = byKey.get(e.code);

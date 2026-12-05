@@ -1,9 +1,12 @@
 import * as THREE from 'three';
+import type { Rules } from '@vanguard/sim';
+import { SIM_TO_WORLD, worldX } from './coords';
 import { buildCastle, type Castle } from './world/castle';
 import { buildTerrain } from './world/terrain';
 
-/** World x of each castle's gate face (sim base front at 40 / 960 → ±46; the wall sits just behind it). */
-export const GATE_X = 47.5;
+/** World x of a side's gate face: its sim base front. Everything about the field comes from the rules. */
+export const gateX = (rules: Rules, side: 0 | 1): number =>
+  worldX(side === 0 ? rules.baseFrontOffset : rules.laneLength - rules.baseFrontOffset, rules.laneLength);
 
 export interface SceneHandle {
   renderer: THREE.WebGLRenderer;
@@ -16,7 +19,7 @@ export interface SceneHandle {
 }
 
 /** Renderer, lights, terrain and both castles. The lane runs along world X, centred on 0; +z faces the camera. */
-export function createScene(canvas: HTMLCanvasElement): SceneHandle {
+export function createScene(canvas: HTMLCanvasElement, rules: Rules): SceneHandle {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
   renderer.setSize(canvas.clientWidth || window.innerWidth, canvas.clientHeight || window.innerHeight, false);
@@ -36,13 +39,17 @@ export function createScene(canvas: HTMLCanvasElement): SceneHandle {
   sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.03;
-  Object.assign(sun.shadow.camera, { left: -70, right: 70, top: 40, bottom: -40, near: 1, far: 200 });
+  // Shadow frustum hugs the field (plus the castles behind each gate), so shadow texels aren't wasted on hills.
+  const halfL = (rules.laneLength * SIM_TO_WORLD) / 2 + 15, halfD = (rules.laneWidth * SIM_TO_WORLD) / 2 + 20;
+  Object.assign(sun.shadow.camera, { left: -halfL, right: halfL, top: halfD, bottom: -halfD, near: 1, far: 260 });
+  sun.shadow.mapSize.set(4096, 2048);
   scene.add(sun);
 
   const owned: { dispose(): void }[] = [];
-  buildTerrain(scene, owned);
+  buildTerrain(scene, owned, rules);
   const time = { value: 0 };
-  const castles = [buildCastle(0, -GATE_X, owned, time), buildCastle(1, GATE_X, owned, time)] as [Castle, Castle];
+  const halfWidth = Math.min(rules.baseHalfWidth, rules.laneWidth / 2) * SIM_TO_WORLD;
+  const castles = [buildCastle(0, gateX(rules, 0), halfWidth, owned, time), buildCastle(1, gateX(rules, 1), halfWidth, owned, time)] as [Castle, Castle];
   for (const c of castles) scene.add(c.group);
 
   return {
