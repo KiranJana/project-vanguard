@@ -73,9 +73,11 @@ notes are in `docs/archive/`.
   `tsx packages/tools/src/autotune.ts` nudges unit costs (keeps the average price constant). `scripts/sweep.ts` and
   `scripts/trace-match.ts` are dev probes for rules and single matches.
 - **Gold must be the binding constraint, not supply.** If both sides sit at the supply cap with spare gold, the loser of a
-  fight rebuys everything next wave and the lane stalemates. Hence: small permanent income boosts (~0.025 tenths per gold),
-  **paid when the unit spawns** (not when queued, so queue-then-refund can't farm income). Levy gives none. The opener buys
-  the best boost per gold among non-healers.
+  fight rebuys everything next wave and the lane stalemates. Hence: small permanent income boosts (~0.04 tenths per gold),
+  **paid when the unit spawns** (not when queued, so queue-then-refund can't farm income), **capped at `maxIncomeTenths`**
+  (350 = 35 g/s; 0 = uncapped). Income ramps 19 → 35 g/s in about 3 minutes, then stays flat. Uncapped, it reached ~90 g/s
+  by minute 15 and mirrors stalled; a 55 g/s cap still stalled 10/32. Levy gives none. The opener buys the best boost per
+  gold among non-healers (halberdier).
 - **Base towers** stop early rushes; their damage **fades between minutes 4.5 and 9.5** so late game turns decisive.
 - **Damage variance (±15%, seeded)** keeps outcomes from being all-or-nothing, which also makes win rates tunable.
 - **Siege block range** (`siegeBlockRange`, replaced the old siege priority): a unit in range of the enemy wall hits it only

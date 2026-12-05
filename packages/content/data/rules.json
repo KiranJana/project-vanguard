@@ -1,7 +1,8 @@
 {
   "tickHz": 30,
-  "startGold": 200,
-  "baseIncomeTenths": 150,
+  "startGold": 250,
+  "baseIncomeTenths": 190,
+  "maxIncomeTenths": 350,
   "incomeIntervalTicks": 30,
   "firstWaveTicks": 210,
   "waveIntervalTicks": 360,

@@ -19,7 +19,7 @@ export const unitSchema = z.object({
 
 export const rulesSchema = z.object({
   tickHz: z.literal(30),
-  startGold: int0, baseIncomeTenths: int0, incomeIntervalTicks: int1,
+  startGold: int0, baseIncomeTenths: int0, maxIncomeTenths: int0, incomeIntervalTicks: int1,
   firstWaveTicks: int1, waveIntervalTicks: int1, supplyCap: int1,
   laneLength: int1, laneWidth: int1, baseHp: int1, baseFrontOffset: int0,
   sightRange: int1, timeLimitTicks: int1,

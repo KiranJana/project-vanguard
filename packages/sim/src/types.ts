@@ -14,6 +14,9 @@ export interface UnitDef {
 
 export interface Rules {
   tickHz: 30; startGold: number; baseIncomeTenths: number; incomeIntervalTicks: number;
+  /** Income ceiling in tenths of a gold per second: spawn-time boosts stop adding past it (0 = uncapped). Keeps late-game
+   *  income from outgrowing the supply cap, which is what lets a beaten side rebuy everything every wave. */
+  maxIncomeTenths: number;
   firstWaveTicks: number; waveIntervalTicks: number; supplyCap: number;
   laneLength: number; laneWidth: number; baseHp: number; baseFrontOffset: number;
   sightRange: number; timeLimitTicks: number;

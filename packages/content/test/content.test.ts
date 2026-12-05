@@ -55,4 +55,6 @@ test('shipped rules pass the semantic checks; each check fires on a broken rule'
   expect(broken({ towerFalloffStartTicks: 20000 })).toMatch(/towerFalloffStartTicks/);
   expect(broken({ baseFrontOffset: 650 })).toMatch(/baseFrontOffset/);
   expect(broken({ baseHalfWidth: 231 })).toMatch(/baseHalfWidth/);
+  expect(broken({ maxIncomeTenths: 100 })).toMatch(/maxIncomeTenths 100 is below baseIncomeTenths/);
+  expect(broken({ maxIncomeTenths: 0 })).toBe(''); // 0 = uncapped
 });

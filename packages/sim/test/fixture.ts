@@ -19,7 +19,7 @@ const units = rows.split('\n').map((r) => Object.fromEntries(r.split('|').map((v
 
 export const planContent: Content = parseContent({
   rules: {
-    tickHz: 30, startGold: 150, baseIncomeTenths: 100, incomeIntervalTicks: 30, firstWaveTicks: 300, waveIntervalTicks: 450,
+    tickHz: 30, startGold: 150, baseIncomeTenths: 100, maxIncomeTenths: 0, incomeIntervalTicks: 30, firstWaveTicks: 300, waveIntervalTicks: 450,
     supplyCap: 50, laneLength: 1000, laneWidth: 60, baseHp: 3000, baseFrontOffset: 40, sightRange: 220, timeLimitTicks: 36000,
     formationSpacing: 12, separationIterations: 2, holdAggro: 60, rallyOffset: 80, siegeBlockRange: 220, baseHalfWidth: 30, siegeSpread: false, siegeDamagePct: 100, lateralSteerPct: 100, targetDepthWeight: 1,
     towerDamage: 0, towerCooldownTicks: 30, towerRange: 150, towerFalloffStartTicks: 36000, towerFalloffEndTicks: 36000, damageVariancePct: 0, // towers off, no variance: the plan's original rules had none

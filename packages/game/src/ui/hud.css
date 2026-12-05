@@ -134,7 +134,7 @@ h2 { font-family: var(--title); margin: 8px 0 4px; font-size: 20px; letter-spaci
 .card-armor.light { background: var(--ok); } .card-armor.armored { background: #b7c2d6; }
 .card-queued { position: absolute; top: 28px; right: 5px; background: var(--gold); color: #2a1e05; font-weight: 800; font-size: 14px; border-radius: 10px; min-width: 22px; height: 20px;
   display: grid; place-items: center; box-shadow: 0 2px 6px rgba(0,0,0,.6); animation: pop var(--fast) ease-out; }
-.card-name { position: relative; padding: 0 6px; font-weight: 800; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+.card-name { position: relative; padding: 0 4px; font-weight: 800; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   background: linear-gradient(transparent, rgba(0,0,0,.7)); }
 .card-foot { position: relative; display: flex; align-items: center; justify-content: space-between; padding: 2px 6px 5px; }
 .card-cost { color: var(--gold); font-weight: 800; font-size: 15px; font-variant-numeric: tabular-nums; }
@@ -169,7 +169,8 @@ h2 { font-family: var(--title); margin: 8px 0 4px; font-size: 20px; letter-spaci
 
 /* ---------- smaller windows ---------- */
 @media (max-width: 1280px) {
-  .card { width: 74px; height: 112px; }
+  .card { width: 82px; height: 112px; }
+  .card-name { font-size: 12px; } /* 'Crossbowman' must fit in full at 1280px */
   .stance { width: 112px; }
   .plaque { gap: 12px; padding: 4px 12px; }
   .topbar { grid-template-columns: minmax(150px, 1fr) auto minmax(150px, 1fr) auto; }

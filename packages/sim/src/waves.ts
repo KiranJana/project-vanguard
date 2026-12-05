@@ -38,11 +38,13 @@ export function formation(content: Content, side: Side, melee: number, ranged: n
 
 /**
  * Counts the wave timer down; on zero, each side's auto-recruit lock first buys its unit for as long as gold and
- * supply allow, then every queued unit of both sides spawns at its base front and starts paying its income boost.
+ * supply allow, then every queued unit of both sides spawns at its base front and starts paying its income boost (up to
+ * rules.maxIncomeTenths, when that is set).
  */
 export function runWaves(state: BattleState, content: Content, events: SimEvent[]): void {
   state.waveCountdown--;
   if (state.waveCountdown > 0) return;
+  const cap = content.rules.maxIncomeTenths;
   for (const side of [0, 1] as const satisfies readonly Side[]) {
     const p = state.players[side];
     const lock = p.autoRecruit === null ? undefined : content.units[p.autoRecruit];
@@ -61,6 +63,7 @@ export function runWaves(state: BattleState, content: Content, events: SimEvent[
       const [x, z] = spots[k]!;
       events.push({ type: 'spawn', unitId: spawnUnit(state, content, side, defId, x, z).id });
       p.incomeTenths += content.units[defId]!.incomeBoostTenths;
+      if (cap > 0) p.incomeTenths = Math.min(p.incomeTenths, cap);
     });
     p.queue = [];
     events.push({ type: 'wave', side, count: order.length });

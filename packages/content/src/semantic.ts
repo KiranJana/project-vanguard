@@ -12,5 +12,6 @@ export function semanticErrors(c: Content): string[] {
   if (r.towerFalloffStartTicks >= r.towerFalloffEndTicks) errors.push(`rules.towerFalloffStartTicks ${r.towerFalloffStartTicks} must be before towerFalloffEndTicks ${r.towerFalloffEndTicks}`);
   if (r.baseFrontOffset * 2 >= r.laneLength) errors.push(`rules.baseFrontOffset ${r.baseFrontOffset} leaves no field on a ${r.laneLength} lane`);
   if (r.baseHalfWidth > r.laneWidth / 2) errors.push(`rules.baseHalfWidth ${r.baseHalfWidth} is wider than half the lane (${r.laneWidth / 2})`);
+  if (r.maxIncomeTenths > 0 && r.maxIncomeTenths < r.baseIncomeTenths) errors.push(`rules.maxIncomeTenths ${r.maxIncomeTenths} is below baseIncomeTenths ${r.baseIncomeTenths}`);
   return errors;
 }
