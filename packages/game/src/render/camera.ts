@@ -26,8 +26,10 @@ export class CameraRig {
   zoom = 1;
   targetX = 0;
   following = false;
-  private curZoom = 1;
-  private curX = 0;
+  /** Whether hotkeys drive the camera (the UI turns it off outside a battle and while the pause menu is open). */
+  inputEnabled: () => boolean = () => true;
+  private _curZoom = 1;
+  private _curX = 0;
   private frontX = 0;
   private dragX: number | null = null;
   private dragMoved = 0;
@@ -35,6 +37,10 @@ export class CameraRig {
   private readonly keys = new Set<string>();
   private readonly ac = new AbortController();
   private readonly reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+
+  /** The damped zoom and centre actually on screen (targets are `zoom` / `targetX`). They keep easing while paused. */
+  get curZoom(): number { return this._curZoom; }
+  get curX(): number { return this._curX; }
 
   /** Half-width (world units) of the full view: the whole lane plus the castles. */
   readonly fitHalfWidth: number;
@@ -47,10 +53,12 @@ export class CameraRig {
     const opts = { signal: this.ac.signal };
     dom.addEventListener('wheel', (e) => {
       e.preventDefault();
+      // Normalise to pixels: Firefox and some mice report lines (deltaMode 1) or pages (2).
+      const dy = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? window.innerHeight : 1);
       const ndcX = (e.offsetX / Math.max(1, dom.clientWidth)) * 2 - 1;
       const before = this.halfWidth(this.zoom);
       const wx = this.targetX + ndcX * before;
-      this.zoom = clamp(this.zoom + e.deltaY * 0.0012, 0, 1); // wheel up (deltaY < 0) zooms in
+      this.zoom = clamp(this.zoom + dy * 0.0012, 0, 1); // wheel up (deltaY < 0) zooms in
       this.targetX = this.clampX(wx - ndcX * this.halfWidth(this.zoom), this.zoom);
       if (this.zoom < 1) this.following = false;
     }, { ...opts, passive: false });
@@ -60,13 +68,14 @@ export class CameraRig {
       if (this.dragX === null) return;
       const dx = e.clientX - this.dragX;
       this.dragMoved += Math.abs(dx);
-      const worldPerPx = (2 * this.halfWidth(this.curZoom)) / Math.max(1, dom.clientWidth);
+      const worldPerPx = (2 * this.halfWidth(this._curZoom)) / Math.max(1, dom.clientWidth);
       this.targetX = this.clampX(this.targetX - dx * worldPerPx, this.zoom);
-      this.curX = this.clampX(this.curX - dx * worldPerPx, this.curZoom);
+      this._curX = this.clampX(this._curX - dx * worldPerPx, this._curZoom);
       if (this.dragMoved > 4) this.following = false;
       this.dragX = e.clientX;
     }, opts);
     window.addEventListener('keydown', (e) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || !this.inputEnabled()) return;
       if (e.repeat && !['ArrowLeft', 'ArrowRight', 'KeyA', 'KeyD'].includes(e.code)) return;
       if (['ArrowLeft', 'ArrowRight', 'KeyA', 'KeyD'].includes(e.code)) { this.keys.add(e.code); this.following = false; }
       else if (e.code === 'KeyF') this.following = !this.following;
@@ -94,28 +103,28 @@ export class CameraRig {
       if (this.zoom > FOLLOW_ZOOM) this.zoom = FOLLOW_ZOOM;
       this.targetX = this.clampX(this.frontX, this.zoom);
     }
-    this.curZoom = damp(this.curZoom, this.zoom, 8, dt);
-    this.curX = this.clampX(damp(this.curX, this.targetX, this.following ? 2.5 : 10, dt), this.curZoom);
+    this._curZoom = damp(this._curZoom, this.zoom, 8, dt);
+    this._curX = this.clampX(damp(this._curX, this.targetX, this.following ? 2.5 : 10, dt), this._curZoom);
     this.shakeAmt = Math.max(0, this.shakeAmt - dt * 2.5);
     this.apply();
   }
 
   apply(): void {
     const cam = this.camera;
-    const hw = this.halfWidth(this.curZoom);
+    const hw = this.halfWidth(this._curZoom);
     const tanV = Math.tan((cam.fov * Math.PI) / 360);
     const dist = hw / (tanV * Math.max(0.5, cam.aspect));
-    const el = EL_NEAR + (EL_FAR - EL_NEAR) * this.curZoom;
+    const el = EL_NEAR + (EL_FAR - EL_NEAR) * this._curZoom;
     const s = this.shakeAmt * this.shakeAmt;
     const jx = s ? (Math.random() - 0.5) * s : 0, jy = s ? (Math.random() - 0.5) * s : 0;
-    cam.position.set(this.curX + jx, FOCUS_Y + Math.sin(el) * dist + jy, FOCUS_Z + Math.cos(el) * dist);
-    cam.lookAt(this.curX + jx, FOCUS_Y + jy, FOCUS_Z);
+    cam.position.set(this._curX + jx, FOCUS_Y + Math.sin(el) * dist + jy, FOCUS_Z + Math.cos(el) * dist);
+    cam.lookAt(this._curX + jx, FOCUS_Y + jy, FOCUS_Z);
   }
 
   /** Full view. `snap` skips the damping (new battle). */
   reset(snap = true): void {
     this.zoom = 1; this.targetX = 0; this.following = false;
-    if (snap) { this.curZoom = 1; this.curX = 0; }
+    if (snap) { this._curZoom = 1; this._curX = 0; }
     this.apply();
   }
 

@@ -15,7 +15,8 @@ export interface HudSnapshot {
   army: [number, number]; secondsLeft: number;
   stance: Stance; enemyStance: Stance;
   /** Front line and every unit as a 0..1 fraction of the lane (for the minimap strip). */
-  front: number; dots: { x: number; side: Side }[];
+  front: number; /** Units as fractions: x along the lane (0..1), z across it (-0.5..0.5, + toward the camera). */
+  dots: { x: number; z: number; side: Side }[];
   queuedCount: number;
   /** Camera view as [left, right] lane fractions (minimap viewport box). */
   view: [number, number];
@@ -59,7 +60,7 @@ export function snapshot(state: BattleState, content: Content, battle: Battle, v
     secondsLeft: Math.max(0, Math.ceil((r.timeLimitTicks - state.tick) / 30)),
     stance: p.stance, enemyStance: state.players[1].stance,
     front: frontLine(state, r.laneLength) / r.laneLength,
-    dots: state.units.map((u) => ({ x: u.x / r.laneLength, side: u.side })),
+    dots: state.units.map((u) => ({ x: u.x / r.laneLength, z: u.z / r.laneWidth, side: u.side })),
     queuedCount: p.queue.length,
     view,
   };
@@ -70,10 +71,13 @@ export function createActions(game: Game, opts: { demo: boolean } = { demo: true
   let lastPush = 0, fielded = 0, kills = 0, toastId = 0, pausedBeforeMenu = false;
   const set = useGame.setState;
   const cameraView = (): [number, number] => {
-    const span = game.content.rules.laneLength * SIM_TO_WORLD, hw = game.rig.halfWidth(game.rig.zoom);
-    return [(game.rig.targetX - hw) / span + 0.5, (game.rig.targetX + hw) / span + 0.5];
+    // The damped view actually on screen, so the box tracks pans and glides (also while paused).
+    const span = game.content.rules.laneLength * SIM_TO_WORLD, hw = game.rig.halfWidth(game.rig.curZoom);
+    return [(game.rig.curX - hw) / span + 0.5, (game.rig.curX + hw) / span + 0.5];
   };
   const push = (b: Battle) => set({ hud: snapshot(b.state, game.content, b, cameraView()) });
+  // Camera keys (A/D, F, Home) only drive the battle view, never the menus or the pause menu.
+  game.rig.inputEnabled = () => { const st = useGame.getState(); return st.screen === 'battle' && !st.pauseMenu; };
 
   const finish = (winner: Side | 'draw', surrendered: boolean) => {
     const b = game.battle;

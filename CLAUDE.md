@@ -73,12 +73,15 @@ notes are in `docs/archive/`.
   `tsx packages/tools/src/autotune.ts` nudges unit costs (keeps the average price constant). `scripts/sweep.ts` and
   `scripts/trace-match.ts` are dev probes for rules and single matches.
 - **Gold must be the binding constraint, not supply.** If both sides sit at the supply cap with spare gold, the loser of a
-  fight rebuys everything next wave and the lane stalemates. Hence: small permanent income boosts (~0.025 tenths per gold).
-  (Battlefield retune, in progress: income 15 g/s, supply cap 150, HP ×2 — see the handoff.)
+  fight rebuys everything next wave and the lane stalemates. Hence: small permanent income boosts (~0.025 tenths per gold),
+  **paid when the unit spawns** (not when queued, so queue-then-refund can't farm income). Levy gives none. The opener buys
+  the best boost per gold among non-healers.
 - **Base towers** stop early rushes; their damage **fades between minutes 4.5 and 9.5** so late game turns decisive.
 - **Damage variance (±15%, seeded)** keeps outcomes from being all-or-nothing, which also makes win rates tunable.
-- **Siege priority:** a unit in range of the enemy wall hits the wall even with enemies around; without it, defenders respawning
-  at their gate stall every match to the time limit.
+- **Siege block range** (`siegeBlockRange`, replaced the old siege priority): a unit in range of the enemy wall hits it only
+  when no enemy is within `max(siegeBlockRange, its range)`. Too big and defenders respawning at the gate stall matches to the
+  time limit (70 did; 30 doesn't); too small and attackers ignore the defenders. Attackers spread along `baseHalfWidth`.
+- **Auto-Recruit** is a sim command (`autoRecruit`): at each wave horn the locked unit is bought with all spare gold and supply.
 - **Lines, not a ball:** `lateralSteerPct` caps sideways chasing and `targetDepthWeight` makes units prefer the enemy in front
   of them; without both, every unit converges on one spot. Check with `scripts/z-probe.ts`.
 - Counter-picking swings are what end matches: an AI that blends its army evenly causes mirror stalemates.

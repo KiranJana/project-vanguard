@@ -37,6 +37,8 @@ export class ParticlePool {
   private readonly grav: Float32Array; private readonly grow: Float32Array; private readonly base: Float32Array;
   private readonly aPos: THREE.InstancedBufferAttribute; private readonly aSize: THREE.InstancedBufferAttribute; private readonly aCol: THREE.InstancedBufferAttribute;
   private n = 0;
+  /** Set by emit(): new particles must be uploaded even on a paused (dt 0) frame. */
+  private emitted = false;
   private readonly c = new THREE.Color();
 
   constructor(scene: THREE.Scene, private readonly capacity: number, additive: boolean) {
@@ -65,6 +67,7 @@ export class ParticlePool {
   }
 
   emit(e: Emit): void {
+    this.emitted = true;
     this.c.set(e.color);
     for (let k = 0; k < e.count; k++) {
       if (this.n >= this.capacity) return;
@@ -81,6 +84,9 @@ export class ParticlePool {
   }
 
   update(dt: number): void {
+    if (this.n === 0 && this.geo.instanceCount === 0) return; // empty: nothing to simulate or upload
+    if (dt === 0 && !this.emitted) return; // paused: the GPU already holds this frame
+    this.emitted = false;
     let w = 0;
     for (let i = 0; i < this.n; i++) {
       const age = this.age[i]! + dt;
@@ -102,9 +108,11 @@ export class ParticlePool {
     }
     this.n = w;
     this.geo.instanceCount = w;
-    this.aPos.needsUpdate = true; this.aSize.needsUpdate = true; this.aCol.needsUpdate = true;
+    for (const a of [this.aPos, this.aSize, this.aCol]) { // upload only the live prefix, not the whole capacity
+      a.clearUpdateRanges(); a.addUpdateRange(0, w * a.itemSize); a.needsUpdate = true;
+    }
   }
 
-  clear(): void { this.n = 0; this.geo.instanceCount = 0; }
+  clear(): void { this.n = 0; this.geo.instanceCount = 0; this.emitted = false; }
   dispose(): void { this.mesh.removeFromParent(); this.geo.dispose(); this.mat.dispose(); }
 }

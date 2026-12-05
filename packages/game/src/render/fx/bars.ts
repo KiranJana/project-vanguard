@@ -54,6 +54,10 @@ export class HealthBars {
     this.pos[i * 3] = x; this.pos[i * 3 + 1] = y; this.pos[i * 3 + 2] = z;
     this.frac[i] = frac; color.toArray(this.col, i * 3); this.width[i] = width;
   }
-  end(): void { this.geo.instanceCount = this.n; for (const a of this.attrs) a.needsUpdate = true; }
+  end(): void {
+    this.geo.instanceCount = this.n;
+    if (this.n === 0) return; // nothing to draw: the count change alone hides last frame's bars
+    for (const a of this.attrs) { a.clearUpdateRanges(); a.addUpdateRange(0, this.n * a.itemSize); a.needsUpdate = true; }
+  }
   dispose(): void { this.mesh.removeFromParent(); this.geo.dispose(); this.mat.dispose(); }
 }

@@ -168,7 +168,8 @@
         "death": "Death_A",
         "attack": "Spellcast_Shoot"
       },
-      "projectile": "orb"
+      "projectile": "orb",
+      "aoeColor": "#b98cff"
     },
     "cleric": {
       "model": "adventurers/Mage.glb",
@@ -241,7 +242,9 @@
         "hit": "Hit_A",
         "death": "Death_B",
         "attack": "2H_Melee_Attack_Spin"
-      }
+      },
+      "aoeColor": "#ffcf8a",
+      "hitShake": 0.12
     }
   }
 }

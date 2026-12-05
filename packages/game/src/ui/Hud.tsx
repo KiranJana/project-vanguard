@@ -116,10 +116,10 @@ function Minimap({ hud, actions }: { hud: HudSnapshot; actions: Actions }) {
     // gates
     g.fillStyle = TEAM[0]; g.fillRect(2, 2, 8, h - 4);
     g.fillStyle = TEAM[1]; g.fillRect(w - 10, 2, 8, h - 4);
-    // units, blue then red, jittered on a stable per-index row so crowds read as a mass
+    // units at their real depth: the far edge of the field on top, the near edge (toward the camera) at the bottom
     for (const d of hud.dots) {
       g.fillStyle = TEAM[d.side];
-      g.fillRect(X(d.x) - 1.5, h / 2 - 1.5 + (((d.x * 997) % 1) - 0.5) * (h - 12), 3, 3);
+      g.fillRect(X(d.x) - 1.5, h / 2 - 1.5 + d.z * (h - 10), 3, 3);
     }
     // front line
     g.fillStyle = '#f2c14e'; g.fillRect(fx - 1, 0, 2, h);
@@ -153,16 +153,39 @@ function StanceBar({ hud, actions }: { hud: HudSnapshot; actions: Actions }) {
   );
 }
 
+const SHAKE: Keyframe[] = [0, -4, 4, -4, 4, 0].map((x) => ({ transform: `translateX(${x}px)` }));
+const REDUCED_MOTION = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+
 function Card({ def, hud, actions, portrait, shakeId }: { def: UnitDef; hud: HudSnapshot; actions: Actions; portrait?: string; shakeId: number | null }) {
   const queued = hud.queue[def.id] ?? 0;
   const poor = hud.gold < def.cost;
   const full = hud.supplyUsed + def.supply > hud.supplyCap;
   const locked = hud.autoRecruit === def.id;
+  const btn = useRef<HTMLButtonElement>(null);
+  const tip = useRef<HTMLSpanElement>(null);
+  const anim = useRef<Animation | null>(null);
+  // A refused recruit shakes the card. Restart the shake in place instead of remounting the button (which dropped
+  // hover and focus); a newer shake cancels the one still running.
+  useEffect(() => {
+    if (shakeId === null || !btn.current || REDUCED_MOTION) return;
+    anim.current?.cancel();
+    anim.current = btn.current.animate(SHAKE, { duration: 300, easing: 'ease-out' });
+  }, [shakeId]);
+  /** Keeps the tooltip inside the window: shift it sideways when the card sits near an edge. */
+  const clampTip = () => {
+    const b = btn.current, t = tip.current;
+    if (!b || !t) return;
+    const r = b.getBoundingClientRect(), half = t.offsetWidth / 2, centre = r.left + r.width / 2, m = 8;
+    const dx = Math.min(Math.max(0, m + half - centre), window.innerWidth - m - half - centre);
+    t.style.setProperty('--tip-dx', `${dx}px`);
+  };
   return (
     <div className={`card-slot ${locked ? 'locked' : ''} ${poor || full ? 'disabled' : ''}`}>
     <button
-      key={shakeId ?? 'card'}
-      className={`card ${poor || full ? 'disabled' : ''} ${shakeId !== null ? 'shake' : ''} ${locked ? 'locked' : ''}`}
+      ref={btn}
+      onPointerEnter={clampTip}
+      onFocus={clampTip}
+      className={`card ${poor || full ? 'disabled' : ''} ${locked ? 'locked' : ''}`}
       data-testid={`card-${def.id}`}
       aria-disabled={poor || full}
       aria-label={`${def.name}, ${def.cost} gold, hotkey ${def.hotkey}${queued ? `, ${queued} queued` : ''}`}
@@ -182,7 +205,7 @@ function Card({ def, hud, actions, portrait, shakeId }: { def: UnitDef; hud: Hud
           {Array.from({ length: Math.min(def.supply, 6) }, (_, i) => <i key={i} />)}
         </span>
       </span>
-      <span className="tip" role="tooltip">
+      <span className="tip" role="tooltip" ref={tip}>
         <b>{def.name}</b> <em>{def.role}</em>
         <span className="tip-hint">{counterHint(def)}</span>
         <span className="tip-grid">
@@ -230,14 +253,16 @@ export function Hud({ content, actions, portraits }: { content: Content; actions
   const roster = content.faction.roster.map((id) => content.units[id]!);
   return (
     <>
-      <header className="topbar">
-        <CastlePlate hud={hud} side={0} />
-        <Plaque hud={hud} content={content} />
-        <CastlePlate hud={hud} side={1} />
-        <Controls hud={hud} actions={actions} />
-      </header>
-      <Minimap hud={hud} actions={actions} />
-      {hud.paused && !pauseMenu && <div className="paused-tag">PAUSED</div>}
+      <div className="top-stack">
+        <header className="topbar">
+          <CastlePlate hud={hud} side={0} />
+          <Plaque hud={hud} content={content} />
+          <CastlePlate hud={hud} side={1} />
+          <Controls hud={hud} actions={actions} />
+        </header>
+        <Minimap hud={hud} actions={actions} />
+        {hud.paused && !pauseMenu && <div className="paused-tag">PAUSED</div>}
+      </div>
       {toast && <div key={toast.id} className={`toast ${toast.tone ?? ''}`} role="status">{toast.text}</div>}
       <div className="command panel">
         <StanceBar hud={hud} actions={actions} />

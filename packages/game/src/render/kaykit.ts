@@ -165,7 +165,18 @@ export async function loadUnitAssets(visuals: Visuals, baseUrl: string): Promise
     models,
     dispose() {
       for (const o of owned) o.dispose();
-      for (const r of rigs.values()) r.root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); } });
+      // Material.dispose leaves its textures on the GPU: free every texture the loaded materials reference too.
+      const textures = new Set<THREE.Texture>();
+      for (const r of rigs.values()) r.root.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh) return;
+        m.geometry.dispose();
+        for (const mat of Array.isArray(m.material) ? m.material : [m.material]) {
+          for (const v of Object.values(mat)) if ((v as THREE.Texture | null)?.isTexture) textures.add(v as THREE.Texture);
+          mat.dispose();
+        }
+      });
+      for (const t of textures) t.dispose();
     },
   };
 }

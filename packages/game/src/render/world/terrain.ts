@@ -120,16 +120,23 @@ export function buildTerrain(scene: THREE.Scene, owned: Owned[], rules: Rules): 
     q.setFromAxisAngle(v.set(0, 1, 0), rng() * Math.PI * 2);
     spots.push(m.compose(v.set(x, groundHeight(x, z) - 0.2, z).clone(), q.clone(), s.set(k, k * (0.85 + rng() * 0.4), k).clone()).clone());
   }
-  const trees = new THREE.InstancedMesh(pine, treeMat, spots.length);
-  spots.forEach((mx, i) => trees.setMatrixAt(i, mx));
-  trees.castShadow = true;
-  trees.receiveShadow = true;
-  scene.add(trees);
+  // Only pines near the field can throw a shadow into the shadow camera's box: the rest skip the shadow pass.
+  const shadowZ = BAND_HALF + 20;
+  const near = spots.filter((mx) => Math.abs(mx.elements[14]!) < shadowZ), far = spots.filter((mx) => Math.abs(mx.elements[14]!) >= shadowZ);
+  for (const [group, shadow] of [[near, true], [far, false]] as const) {
+    if (!group.length) continue;
+    const trees = own(new THREE.InstancedMesh(pine, treeMat, group.length));
+    group.forEach((mx, i) => trees.setMatrixAt(i, mx));
+    trees.castShadow = shadow;
+    trees.receiveShadow = true;
+    trees.name = shadow ? 'trees-near' : 'trees-far';
+    scene.add(trees);
+  }
 
   // Rocks and grass tufts scattered around (a few small ones in the band for texture).
   const rock = own(new THREE.IcosahedronGeometry(1, 0));
   const rockMat = own(new THREE.MeshStandardMaterial({ color: '#8b8579', roughness: 1, flatShading: true }));
-  const rocks = new THREE.InstancedMesh(rock, rockMat, 160);
+  const rocks = own(new THREE.InstancedMesh(rock, rockMat, 160));
   for (let i = 0; i < 160; i++) {
     const x = (rng() - 0.5) * (2 * halfL + 110);
     const z = rng() < 0.15 ? (rng() - 0.5) * 2 * (BAND_HALF + 1) : (rng() < 0.6 ? -1 : 1) * (BAND_HALF + 2 + rng() * 45);
@@ -144,16 +151,18 @@ export function buildTerrain(scene: THREE.Scene, owned: Owned[], rules: Rules): 
 
   const tuft = own(tuftGeometry());
   const tuftMat = own(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true }));
-  const tufts = new THREE.InstancedMesh(tuft, tuftMat, 1400);
+  const tuftSpots: THREE.Matrix4[] = []; // packed: skipped tufts take no instance (no zero-scale draws)
   for (let i = 0; i < 1400; i++) {
     const x = (rng() - 0.5) * (2 * halfL + 70);
     const z = -BAND_HALF - 30 + rng() * (2 * BAND_HALF + 55);
     const inBand = Math.abs(z) < BAND_HALF - 1;
-    if (inBand && rng() < 0.6) { tufts.setMatrixAt(i, m.makeScale(0, 0, 0)); continue; }
+    if (inBand && rng() < 0.6) continue;
     const k = (inBand ? 0.25 : 0.4) + rng() * 0.5;
     q.setFromAxisAngle(v.set(0, 1, 0), rng() * 6.28);
-    tufts.setMatrixAt(i, m.compose(v.set(x, groundHeight(x, z), z), q, s.set(k, k, k)));
+    tuftSpots.push(m.compose(v.set(x, groundHeight(x, z), z), q, s.set(k, k, k)).clone());
   }
+  const tufts = own(new THREE.InstancedMesh(tuft, tuftMat, tuftSpots.length));
+  tuftSpots.forEach((mx, i) => tufts.setMatrixAt(i, mx));
   scene.add(tufts);
 }
 

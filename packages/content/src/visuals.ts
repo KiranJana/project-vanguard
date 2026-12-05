@@ -18,6 +18,10 @@ export const unitVisualSchema = z.object({
   clips: clipsSchema,
   /** What its shots look like in flight (ranged units). */
   projectile: z.enum(['arrow', 'bolt', 'orb']).optional(),
+  /** Colour of its splash ring (AoE units). */
+  aoeColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+  /** Camera shake added each time it lands a splash (heavy hitters). */
+  hitShake: z.number().min(0).max(1).optional(),
 }).strict();
 
 export const visualsSchema = z.object({

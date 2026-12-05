@@ -39,8 +39,10 @@ h2 { font-family: var(--title); margin: 8px 0 4px; font-size: 20px; letter-spaci
 .btn.big small { font-family: var(--body); font-weight: 500; font-size: 13px; color: var(--muted); }
 .btn.ghost { background: transparent; border-color: #4b4232; }
 
-/* ---------- top bar ---------- */
-.topbar { position: fixed; top: 10px; left: 10px; right: 10px; display: grid; grid-template-columns: minmax(200px, 1fr) auto minmax(200px, 1fr) auto; gap: 10px; align-items: stretch; }
+/* ---------- top stack: castle plates + plaque, then the minimap, then the PAUSED tag, flowing down ---------- */
+.top-stack { position: fixed; top: 10px; left: 10px; right: 10px; display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
+.top-stack > * { pointer-events: auto; }
+.topbar { align-self: stretch; display: grid; grid-template-columns: minmax(200px, 1fr) auto minmax(200px, 1fr) auto; gap: 10px; align-items: stretch; }
 .plate { display: flex; align-items: center; gap: 10px; padding: 6px 12px; }
 .plate.side-1 { flex-direction: row-reverse; }
 .plate-shield { flex: none; }
@@ -89,11 +91,11 @@ h2 { font-family: var(--title); margin: 8px 0 4px; font-size: 20px; letter-spaci
 .speed-val { font-weight: 800; width: 28px; text-align: center; font-variant-numeric: tabular-nums; }
 
 /* ---------- minimap ---------- */
-.minimap { position: fixed; top: 78px; left: 50%; transform: translateX(-50%); width: min(1100px, calc(100vw - 20px)); height: 30px; padding: 3px; }
+.minimap { width: min(1100px, 100%); height: 30px; padding: 3px; }
 .minimap canvas { display: block; width: 100%; height: 100%; cursor: crosshair; border-radius: 6px; background: linear-gradient(#1d2a15, #141c0f); }
 
 /* ---------- command bar: orders + recruits ---------- */
-.command { position: fixed; bottom: 10px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; padding: 8px; align-items: stretch; }
+.command { position: fixed; bottom: 10px; left: 50%; transform: translateX(-50%); max-width: calc(100vw - 20px); display: flex; gap: 10px; padding: 8px; align-items: stretch; }
 .stances { display: flex; flex-direction: column; gap: 4px; padding-right: 10px; border-right: 1px solid var(--edge); }
 .stance { position: relative; width: 132px; min-height: 40px; flex: 1; display: flex; align-items: center; gap: 8px; padding: 0 10px; cursor: pointer;
   border-radius: 8px; border: 1px solid #4b4232; background: rgba(0,0,0,.3); color: var(--muted);
@@ -123,7 +125,6 @@ h2 { font-family: var(--title); margin: 8px 0 4px; font-size: 20px; letter-spaci
   font-family: var(--body); transition: transform var(--fast), border-color var(--fast), filter var(--fast); }
 .card:hover:not(.disabled), .card:focus-visible { transform: translateY(-4px); border-color: var(--gold); }
 .card.disabled .card-art, .card.disabled .card-name { filter: grayscale(.85) brightness(.6); }
-.card.shake { animation: shake .3s; }
 .card-art { position: absolute; inset: 0 0 34px 0; border-radius: 7px 7px 0 0; overflow: hidden;
   background: radial-gradient(circle at 50% 70%, color-mix(in srgb, var(--unit) 45%, transparent), transparent 70%); }
 .card-art img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; display: block; }
@@ -143,11 +144,11 @@ h2 { font-family: var(--title); margin: 8px 0 4px; font-size: 20px; letter-spaci
 .card-supply i { width: 5px; height: 9px; border-radius: 1px; background: var(--muted); }
 .card-supply.full i { background: var(--bad); }
 
-.tip { position: absolute; bottom: calc(100% + 12px); left: 50%; width: 230px; transform: translate(-50%, 4px); opacity: 0; visibility: hidden; pointer-events: none;
+.tip { position: absolute; bottom: calc(100% + 12px); left: 50%; width: 230px; transform: translate(calc(-50% + var(--tip-dx, 0px)), 4px); opacity: 0; visibility: hidden; pointer-events: none;
   padding: 10px 12px; border-radius: 8px; background: #17140f; border: 1px solid var(--edge-hi); box-shadow: 0 10px 30px rgba(0,0,0,.6);
   display: flex; flex-direction: column; gap: 4px; font-size: 13px; line-height: 1.35; white-space: normal; z-index: 5;
   transition: opacity var(--fast), transform var(--fast), visibility 0s linear var(--fast); }
-.card:hover .tip, .card:focus-visible .tip { opacity: 1; visibility: visible; transform: translate(-50%, 0); transition-delay: 250ms, 250ms, 0s; }
+.card:hover .tip, .card:focus-visible .tip { opacity: 1; visibility: visible; transform: translate(calc(-50% + var(--tip-dx, 0px)), 0); transition-delay: 250ms, 250ms, 0s; }
 .tip b { font-family: var(--title); font-size: 15px; color: var(--gold); }
 .tip em { color: var(--muted); font-style: italic; text-transform: capitalize; }
 .tip-hint { font-weight: 800; color: var(--ok); }
@@ -160,7 +161,8 @@ h2 { font-family: var(--title); margin: 8px 0 4px; font-size: 20px; letter-spaci
 .toast { position: fixed; bottom: 160px; left: 50%; transform: translateX(-50%); padding: 8px 18px; border-radius: 8px; font-weight: 800; font-size: 16px;
   background: #5a1d17; border: 1px solid #c4544a; animation: toast 1.4s forwards; }
 .toast.order { background: #3b2c0e; border-color: var(--gold); color: var(--gold); font-family: var(--title); letter-spacing: 1px; }
-.paused-tag { position: fixed; top: 120px; left: 50%; transform: translateX(-50%); font-family: var(--title); letter-spacing: 6px; font-size: 22px; color: var(--gold);
+.top-stack > .paused-tag { pointer-events: none; }
+.paused-tag { margin-top: 4px; font-family: var(--title); letter-spacing: 6px; font-size: 22px; color: var(--gold);
   text-shadow: 0 2px 8px rgba(0,0,0,.8); }
 .summary { display: flex; gap: 24px; justify-content: center; margin: 6px 0 10px; }
 .summary div { display: flex; flex-direction: column; } .summary b { font-size: 30px; } .summary span { color: var(--muted); font-size: 12px; text-transform: uppercase; }
@@ -180,7 +182,6 @@ h2 { font-family: var(--title); margin: 8px 0 4px; font-size: 20px; letter-spaci
   .plate-label, .plate-stance { display: none; }
 }
 
-@keyframes shake { 20%, 60% { transform: translateX(-4px); } 40%, 80% { transform: translateX(4px); } }
 @keyframes pulse { to { opacity: .55; } }
 @keyframes pop { from { transform: scale(.6); } to { transform: scale(1); } }
 @keyframes toast { 0% { opacity: 0; transform: translate(-50%, 6px); } 12%, 75% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; } }

@@ -12,6 +12,8 @@ function bannerMaterial(color: string, time: { value: number }): THREE.MeshStand
       float w = max(0.0, -position.x);
       transformed.z += sin(uTime * 3.0 + position.x * 2.5 + position.y) * 0.18 * w;`);
   };
+  // Without a key three.js may hand this material a cached program compiled from a different onBeforeCompile.
+  mat.customProgramCacheKey = () => 'vanguard-banner';
   return mat;
 }
 

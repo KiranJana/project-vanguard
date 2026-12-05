@@ -9,11 +9,11 @@ import { ParticlePool } from './particles';
 type Kind = 'arrow' | 'bolt' | 'orb';
 const BAR_TEAM = [new THREE.Color('#6aa0ff'), new THREE.Color('#ff6a55')];
 const NUMBER_MIN = 40;
-const AOE_COLOR: Record<string, string> = { battlemage: '#b98cff', juggernaut: '#ffcf8a' };
 
 interface Ring { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; age: number; life: number; size: number }
 interface Pop { sprite: THREE.Sprite; tex: THREE.CanvasTexture; age: number; vy: number }
-interface Flight { kind: Kind; x: number; y: number; z: number; side: 0 | 1; ownerDefId: string }
+/** A projectile seen last frame: where it was drawn, and where its target was last seen (sim units). */
+interface Flight { kind: Kind; x: number; y: number; z: number; side: 0 | 1; ownerDefId: string; tx: number; tz: number }
 
 /**
  * All the battle feedback: projectiles in flight (arrows, bolts, magic orbs), impact sparks and dust,
@@ -78,16 +78,16 @@ export class Effects {
 
   private kindOf(defId: string): Kind { return this.visuals.units[defId]?.projectile ?? 'arrow'; }
   private unitHeight(defId: string): number { return 2.1 * MODEL_SCALE * (this.visuals.units[defId]?.scale ?? 1); }
+  private aoeColor(defId: string, fallback: string): string { return this.visuals.units[defId]?.aoeColor ?? fallback; }
 
   onEvents(events: readonly SimEvent[], state: BattleState): void {
     const L = this.content.rules.laneLength;
     const byId = new Map(state.units.map((u) => [u.id, u]));
     for (const e of events) {
       if (e.type === 'hit') {
-        const t = byId.get(e.targetId);
-        if (!t) continue;
-        const def = this.content.units[t.defId]!;
-        const x = worldX(t.x, L), z = worldZ(t.z), y = this.unitHeight(t.defId) * 0.55;
+        // The event carries the target's def and spot, so killing blows (target already removed) still spark.
+        const def = this.content.units[e.defId]!;
+        const x = worldX(e.x, L), z = worldZ(e.z), y = this.unitHeight(e.defId) * 0.55;
         if (def.armor === 'armored') this.glow.emit({ x, y, z, count: 5, color: '#ffd27a', speed: 3.5, up: 2.5, gravity: 9, size: 0.18, life: 0.3 });
         else this.soft.emit({ x, y, z, count: 4, color: '#7a2a20', speed: 1.6, up: 1.5, gravity: 7, size: 0.22, life: 0.45 });
         if (e.amount >= NUMBER_MIN) this.pop(x, y + 1.2, z, e.amount);
@@ -100,8 +100,8 @@ export class Effects {
         const def = this.content.units[a.defId]!;
         if (def.aoeRadius > 0 && def.projectileSpeed === 0) {
           const t = byId.get(e.targetId);
-          if (t) this.ring(worldX(t.x, L), worldZ(t.z), def.aoeRadius * SIM_TO_WORLD, AOE_COLOR[def.id] ?? '#ffffff');
-          if (def.id === 'juggernaut') this.shake += 0.12;
+          if (t) this.ring(worldX(t.x, L), worldZ(t.z), def.aoeRadius * SIM_TO_WORLD, this.aoeColor(def.id, '#ffffff'));
+          this.shake += this.visuals.units[def.id]?.hitShake ?? 0;
         }
         if (def.projectileSpeed > 0 && this.kindOf(def.id) === 'orb') {
           this.glow.emit({ x: worldX(a.x, L), y: this.unitHeight(a.defId) * 0.8, z: worldZ(a.z), count: 6, color: '#c79bff', speed: 1.2, up: 1, size: 0.35, life: 0.35 });
@@ -117,8 +117,7 @@ export class Effects {
         const gx = worldX(baseFront(this.content, e.side), L);
         for (let k = 0; k < 6; k++) this.soft.emit({ x: gx, y: 0.2, z: (k - 2.5) * 3, count: 3, color: '#a8957a', speed: 1.5, up: 0.6, size: 0.9, grow: 1.2, life: 1, spread: 1.2 });
       } else if (e.type === 'towerShot') {
-        const t = byId.get(e.targetId);
-        if (t) this.glow.emit({ x: worldX(t.x, L), y: 1, z: worldZ(t.z), count: 4, color: '#ffe08a', speed: 2.5, up: 2, gravity: 8, size: 0.2, life: 0.3 });
+        this.glow.emit({ x: worldX(e.x, L), y: 1, z: worldZ(e.z), count: 4, color: '#ffe08a', speed: 2.5, up: 2, gravity: 8, size: 0.2, life: 0.3 });
       }
     }
   }
@@ -129,11 +128,17 @@ export class Effects {
     // Projectiles in flight.
     let na = 0, no = 0;
     const seen = new Set<number>();
+    const byId = state.projectiles.length ? new Map(state.units.map((u) => [u.id, u])) : null;
     for (const p of state.projectiles) {
       seen.add(p.id);
       const kind = this.kindOf(p.ownerDefId);
-      const { x, y, z, dx, dy, dz } = this.arc(p, now, L, kind);
-      this.flights.set(p.id, { kind, x, y, z, side: p.side, ownerDefId: p.ownerDefId });
+      // The sim homes shots onto a live target, so draw them homing on its interpolated spot; once it is gone,
+      // keep flying to where it was last seen.
+      const t = byId!.get(p.targetId), last = this.flights.get(p.id);
+      const tx = t ? t.prevX + (t.x - t.prevX) * alpha : last?.tx ?? p.toX;
+      const tz = t ? t.prevZ + (t.z - t.prevZ) * alpha : last?.tz ?? p.toZ;
+      const { x, y, z, dx, dy, dz } = this.arc(p, tx, tz, now, L, kind);
+      this.flights.set(p.id, { kind, x, y, z, side: p.side, ownerDefId: p.ownerDefId, tx, tz });
       if (kind === 'orb') {
         if (no < 200) this.orbs.setMatrixAt(no++, this.m.makeTranslation(x, y, z));
         if (dt > 0) this.glow.emit({ x, y, z, count: 1, color: '#a874ff', speed: 0.2, size: 0.4, life: 0.35, spread: 0.05 });
@@ -149,7 +154,7 @@ export class Effects {
       const def = this.content.units[f.ownerDefId];
       if (f.kind === 'orb') {
         this.glow.emit({ x: f.x, y: f.y, z: f.z, count: 18, color: '#b98cff', speed: 3, up: 1.5, gravity: 2, size: 0.4, life: 0.5 });
-        if (def && def.aoeRadius > 0) this.ring(f.x, f.z, def.aoeRadius * SIM_TO_WORLD, AOE_COLOR[def.id] ?? '#b98cff');
+        if (def && def.aoeRadius > 0) this.ring(f.x, f.z, def.aoeRadius * SIM_TO_WORLD, this.aoeColor(def.id, '#b98cff'));
       } else {
         this.soft.emit({ x: f.x, y: Math.max(0.2, f.y), z: f.z, count: 2, color: '#a08c6a', speed: 0.8, up: 0.6, size: 0.25, life: 0.35 });
       }
@@ -209,11 +214,11 @@ export class Effects {
     void camera;
   }
 
-  /** Position (and tangent) of a projectile on its arc at sim time `now`. */
-  private arc(p: Projectile, now: number, L: number, kind: Kind) {
+  /** Position (and tangent) of a projectile on its arc toward (toX, toZ) in sim units, at sim time `now`. */
+  private arc(p: Projectile, toX: number, toZ: number, now: number, L: number, kind: Kind) {
     const span = Math.max(1, p.impactTick - p.fireTick);
     const t = Math.max(0, Math.min(1, (now - p.fireTick) / span));
-    const x0 = worldX(p.fromX, L), z0 = worldZ(p.fromZ), x1 = worldX(p.toX, L), z1 = worldZ(p.toZ);
+    const x0 = worldX(p.fromX, L), z0 = worldZ(p.fromZ), x1 = worldX(toX, L), z1 = worldZ(toZ);
     const dist = Math.hypot(x1 - x0, z1 - z0);
     const h = kind === 'arrow' ? dist * 0.22 : kind === 'bolt' ? dist * 0.06 : dist * 0.1;
     const y0 = 1.5, y1 = 1.1;

@@ -11,8 +11,8 @@ import { GameOver } from './GameOver';
 
 const STANCE_KEYS: Record<string, Stance | undefined> = { KeyQ: 'advance', KeyW: 'hold', KeyE: 'fallback' };
 
-/** Registered synchronously at mount (not in an effect) so keys work the moment a battle starts. */
-function installHotkeys(content: Content, actions: Actions): void {
+/** Registered synchronously at mount (not in an effect) so keys work the moment a battle starts. Returns the teardown. */
+function installHotkeys(content: Content, actions: Actions): () => void {
   const byKey = new Map(content.faction.roster.map((id) => [`Digit${content.units[id]!.hotkey}`, id]));
   const onKey = (e: KeyboardEvent) => {
     const { screen, pauseMenu } = useGame.getState();
@@ -32,6 +32,7 @@ function installHotkeys(content: Content, actions: Actions): void {
     else if (e.code === 'Minus' || e.code === 'NumpadSubtract') actions.changeSpeed(-1);
   };
   window.addEventListener('keydown', onKey);
+  return () => window.removeEventListener('keydown', onKey);
 }
 
 function App({ content, actions, portraits }: { content: Content; actions: Actions; portraits: Record<string, string> }) {
@@ -46,6 +47,7 @@ function App({ content, actions, portraits }: { content: Content; actions: Actio
 }
 
 export function mountUi(el: HTMLElement, content: Content, actions: Actions, portraits: Record<string, string> = {}): void {
-  installHotkeys(content, actions);
+  const teardown = installHotkeys(content, actions);
+  import.meta.hot?.dispose(teardown); // a hot reload must not stack a second set of key handlers
   createRoot(el).render(<App content={content} actions={actions} portraits={portraits} />);
 }

@@ -24,7 +24,6 @@ export function renderPortraits(renderer: THREE.WebGLRenderer, assets: UnitAsset
   const out: Record<string, string> = {};
   const prevTarget = renderer.getRenderTarget();
   const prevClear = renderer.getClearAlpha();
-  const pose = new Float32Array(64 * 16);
   for (const [id, model] of Object.entries(assets.models)) {
     const mat = (model.portrait.material as THREE.MeshStandardMaterial).clone();
     mat.onBeforeCompile = (shader) => {
@@ -34,11 +33,12 @@ export function renderPortraits(renderer: THREE.WebGLRenderer, assets: UnitAsset
         float lum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
         diffuseColor.rgb = mix(diffuseColor.rgb, uTeam * (0.35 + 1.3 * lum), vTeam);`);
     };
+    mat.customProgramCacheKey = () => 'vanguard-portrait';
     const mesh = new THREE.SkinnedMesh(model.geometry, mat);
     mesh.bind(model.skeleton, new THREE.Matrix4());
     mesh.frustumCulled = false;
     mesh.rotation.y = 0.55;
-    model.samplePose('idle', 0.4, pose);
+    model.samplePose('idle', 0.4, new Float32Array(model.boneCount * 16)); // poses the shared skeleton the mesh is bound to
     scene.add(mesh);
     camera.position.set(0, 1.25, 5.4);
     camera.lookAt(0, 1.0, 0);

@@ -88,6 +88,11 @@ export class UnitRenderer {
   private readonly byType = new Map<string, Item[]>();
   private readonly m = new THREE.Matrix4();
   private clock = 0;
+  /** Paused-frame gating: when the sim tick, the interpolation alpha and animation time all stand still, the last
+   * frame's poses and matrices are still right, so the bone copy and texture upload are skipped. */
+  private dirty = true;
+  private lastTick = -1;
+  private lastAlpha = -1;
   drawn = 0;
 
   constructor(scene: THREE.Scene, private readonly content: Content, assets: UnitAssets) {
@@ -95,7 +100,9 @@ export class UnitRenderer {
     for (const [defId, model] of Object.entries(assets.models)) {
       const def = content.units[defId];
       if (!def) continue;
-      this.types.set(defId, new TypeMesh(scene, model, Math.min(420, Math.ceil((2 * cap) / def.supply) + 40)));
+      // Both full armies, plus headroom for half an army of corpses (live units are drawn first anyway).
+      const army = Math.ceil(cap / def.supply);
+      this.types.set(defId, new TypeMesh(scene, model, Math.min(600, 2 * army + Math.max(40, Math.ceil(army / 2)))));
       this.byType.set(defId, []);
     }
     this.rings = new THREE.InstancedMesh(this.ringGeo, this.ringMat, 2 * cap + 80);
@@ -107,24 +114,45 @@ export class UnitRenderer {
     scene.add(this.rings);
   }
 
-  reset(): void { this.tracks.clear(); this.corpses = []; this.clock = 0; }
+  reset(): void { this.tracks.clear(); this.corpses = []; this.clock = 0; this.dirty = true; }
+
+  private newTrack(side: 0 | 1): Track {
+    return { yaw: side === 0 ? Math.PI / 2 : -Math.PI / 2, attackAt: -99, hitAt: -99, flashAt: -99 };
+  }
+
+  /** The unit's track, created on first sight (a unit can attack or be hit before the next draw has seen it). */
+  private trackOf(id: number, state: BattleState, byId: { map?: Map<number, Unit> }): Track | undefined {
+    const t = this.tracks.get(id);
+    if (t) return t;
+    byId.map ??= new Map(state.units.map((u) => [u.id, u]));
+    const u = byId.map.get(id);
+    if (!u) return undefined;
+    const fresh = this.newTrack(u.side);
+    this.tracks.set(id, fresh);
+    return fresh;
+  }
 
   onEvents(events: readonly SimEvent[], state: BattleState): void {
+    const byId: { map?: Map<number, Unit> } = {};
     for (const e of events) {
-      if (e.type === 'attack') { const t = this.tracks.get(e.attackerId); if (t) t.attackAt = this.clock; }
-      else if (e.type === 'hit') { const t = this.tracks.get(e.targetId); if (t) { t.hitAt = this.clock; t.flashAt = this.clock; } }
+      if (e.type === 'attack') { const t = this.trackOf(e.attackerId, state, byId); if (t) t.attackAt = this.clock; }
+      else if (e.type === 'hit') { const t = this.trackOf(e.targetId, state, byId); if (t) { t.hitAt = this.clock; t.flashAt = this.clock; } }
       else if (e.type === 'death') {
         const t = this.tracks.get(e.unitId);
         this.corpses.push({ defId: e.defId, side: e.side, x: e.x, z: e.z, yaw: t?.yaw ?? (e.side === 0 ? Math.PI / 2 : -Math.PI / 2), age: 0 });
         this.tracks.delete(e.unitId);
       }
     }
-    void state;
+    if (events.length) this.dirty = true;
   }
 
   /** `dt` is animation time (already scaled by battle speed, 0 while paused). */
   update(state: BattleState, alpha: number, dt: number): void {
     this.clock += dt;
+    if (dt > 0 || state.tick !== this.lastTick || alpha !== this.lastAlpha) this.dirty = true;
+    this.lastTick = state.tick; this.lastAlpha = alpha;
+    if (!this.dirty) return; // paused: nothing moved, keep last frame's GPU data
+    this.dirty = false;
     const L = this.content.rules.laneLength;
     for (const list of this.byType.values()) list.length = 0;
     const byId = new Map<number, Unit>();
@@ -136,7 +164,7 @@ export class UnitRenderer {
       const type = this.types.get(u.defId);
       if (!list || !type) continue;
       let t = this.tracks.get(u.id);
-      if (!t) { t = { yaw: u.side === 0 ? Math.PI / 2 : -Math.PI / 2, attackAt: -99, hitAt: -99, flashAt: -99 }; this.tracks.set(u.id, t); }
+      if (!t) { t = this.newTrack(u.side); this.tracks.set(u.id, t); }
       const x = u.prevX + (u.x - u.prevX) * alpha, z = u.prevZ + (u.z - u.prevZ) * alpha;
       const dx = u.x - u.prevX, dz = u.z - u.prevZ;
       const moving = dx * dx + dz * dz > 0.0004;
